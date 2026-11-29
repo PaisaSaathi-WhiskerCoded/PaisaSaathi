@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import { createTurns } from "./src/turn.js";
+import { pickLang } from "./src/i18n.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,11 +21,12 @@ const gnani = {
   apiKey: process.env.GNANI_API_KEY || "",
   baseUrl: (process.env.GNANI_BASE_URL || "https://api.vachana.ai").replace(/\/+$/, ""),
   sttModel: process.env.GNANI_STT_MODEL || "prisma-v3.0",
-  sttLanguage: process.env.GNANI_STT_LANGUAGE || "hi-IN,en-IN",
-  ttsModel: process.env.GNANI_TTS_MODEL || "timbre-v2.5",
-  ttsVoice: process.env.GNANI_TTS_VOICE || "Nalini",
-  ttsLanguage: process.env.GNANI_TTS_LANGUAGE || "hi-IN",
+  // timbre-v3.0 voices speak all 10 languages; the language comes from the user's choice.
+  ttsModel: process.env.GNANI_TTS_MODEL || "timbre-v3.0",
+  ttsVoice: process.env.GNANI_TTS_VOICE || "Shivani",
 };
+// Hindi and other Indian languages are mixed with English in real speech, so allow both.
+const sttLanguages = (lang) => (lang === "en" ? "en-IN" : `${lang}-IN,en-IN`);
 
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // ~30 s of 16 kHz WAV is under 1 MB
 const MAX_TTS_CHARS = 500;
@@ -44,6 +46,8 @@ const TTS_CACHE_MAX = 200;
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 app.use(express.static(path.join(__dirname, "public")));
+// The browser reuses the server's helper and category names, so each is translated in one place.
+app.get("/shared-i18n.js", (_req, res) => res.type("text/javascript").sendFile(path.join(__dirname, "src", "i18n.js")));
 
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -95,8 +99,11 @@ app.post(
 
     const form = new FormData();
     form.append("audio_file", new Blob([req.body], { type: "audio/wav" }), "speech.wav");
-    form.append("language_code", gnani.sttLanguage);
-    if (gnani.sttModel !== "prisma-v2.5") form.append("model", gnani.sttModel);
+    form.append("language_code", sttLanguages(pickLang(req.query.lang)));
+    if (gnani.sttModel !== "prisma-v2.5") {
+      form.append("model", gnani.sttModel);
+      form.append("format", "transcribe"); // numbers come back as digits ("60") in every language
+    }
 
     try {
       const r = await fetch(`${gnani.baseUrl}/stt/v3`, {
@@ -128,8 +135,10 @@ app.post("/api/tts", async (req, res) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text) return res.status(400).json({ error: "No text to speak" });
   if (text.length > MAX_TTS_CHARS) return res.status(400).json({ error: "Text too long to speak" });
-  const speed = req.body?.slow ? 0.85 : 1.0; // timbre-v2.5 accepts 0.85-1.15
-  const cacheKey = `${speed}|${text}`;
+  const lang = pickLang(req.body?.lang);
+  // Slower for "dheere bolo": timbre-v3.0 accepts 0.8/1.0/1.2, timbre-v2.5 accepts 0.85-1.15.
+  const speed = req.body?.slow ? (gnani.ttsModel.startsWith("timbre-v3") ? 0.8 : 0.85) : 1.0;
+  const cacheKey = `${lang}|${speed}|${text}`;
   if (ttsCache.has(cacheKey)) return res.set("Content-Type", "audio/wav").send(ttsCache.get(cacheKey));
 
   try {
@@ -140,7 +149,7 @@ app.post("/api/tts", async (req, res) => {
         text,
         voice: gnani.ttsVoice,
         model: gnani.ttsModel,
-        language: gnani.ttsLanguage,
+        language: `${lang}-IN`,
         speed,
         audio_config: { sample_rate: 22050, container: "wav" },
       }),
@@ -164,7 +173,7 @@ app.post("/api/tts", async (req, res) => {
 app.post("/api/turn", async (req, res, next) => {
   if (typeof req.body?.text !== "string") return res.status(400).json({ error: "Send { text }" });
   try {
-    res.json(await turns.turn(req.body.text));
+    res.json(await turns.turn(req.body.text, req.body.lang));
   } catch (err) {
     next(err);
   }

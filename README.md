@@ -1,6 +1,6 @@
 # PaisaSaathi
 
-A voice-first money companion for older people in India, built around their monthly pension. Instead of writing household payments in a diary, they just say them in Hindi or Hinglish:
+A voice-first money companion for older people in India, built around their monthly pension. Instead of writing household payments in a diary, they just say them, in any of **10 languages**: Hindi/Hinglish, English, Bengali, Marathi, Tamil, Telugu, Kannada, Malayalam, Gujarati and Punjabi. A language picker opens on first visit (🌐 button to change it). Examples in Hinglish:
 
 - "Pension aayi 28 hazaar": sets this month's budget
 - "Doodhwale ko 60 diye": logs a payment, after reading it back ("₹60 doodhwale ko diye. Likh doon?")
@@ -30,8 +30,8 @@ Copy `.env.example` to `.env` and fill in any of these:
 | `PORT` | Server port | `3000` |
 | `GNANI_API_KEY` | Gnani (Vachana) speech-to-text and text-to-speech for Indian languages | empty: browser voice |
 | `GNANI_BASE_URL` | Gnani API address | `https://api.vachana.ai` |
-| `GNANI_STT_MODEL` / `GNANI_STT_LANGUAGE` | Speech-to-text model and languages | `prisma-v3.0` / `hi-IN,en-IN` |
-| `GNANI_TTS_MODEL` / `GNANI_TTS_VOICE` / `GNANI_TTS_LANGUAGE` | Spoken reply model, voice and language | `timbre-v2.5` / `Nalini` / `hi-IN` |
+| `GNANI_STT_MODEL` | Speech-to-text model (language comes from the user's choice, mixed with English) | `prisma-v3.0` |
+| `GNANI_TTS_MODEL` / `GNANI_TTS_VOICE` | Spoken reply model and voice; `timbre-v3.0` voices speak all 10 languages | `timbre-v3.0` / `Shivani` |
 | `GEMINI_API_KEY` | Fallback understanding for sentences the rules don't catch | empty: rules only |
 | `GEMINI_MODEL` | Gemini model name | `gemini-flash-lite-latest` |
 

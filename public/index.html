@@ -30,8 +30,10 @@
     /* Home */
     .hello { font-size: 34px; line-height: 1.06; }
     .hello small { display: block; font-family: var(--sans); font-size: 18px; color: var(--muted); margin-top: 8px; letter-spacing: 0; }
-    .bento { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .tile { border-radius: 24px; padding: 14px 16px; text-align: left; }
+    /* minmax(0, 1fr) + overflow-wrap: long words (Tamil, Malayalam) wrap instead of widening the page */
+    .bento { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .tile { border-radius: 24px; padding: 14px 16px; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+    .app, .bot, .me, .chip, .h, .list li, .hint { overflow-wrap: anywhere; }
     .tile .k { font-size: 16px; font-weight: 600; }
     .bal { grid-column: 1 / -1; background: var(--lime); }
     .bal .num { font-size: 56px; margin-top: 4px; }
@@ -46,7 +48,7 @@
     .typebtn { align-self: flex-start; font-size: 17px; color: var(--muted); text-decoration: underline; min-height: 44px; }
     form.type { display: flex; gap: 8px; }
     form.type input { flex: 1; min-height: 56px; border: 2px solid var(--ink); border-radius: 18px; padding: 0 16px; background: var(--card); }
-    form.type button { min-width: 88px; border-radius: 18px; background: var(--ink); color: #fff; font-weight: 700; }
+    form.type button { min-width: 88px; border-radius: 18px; background: var(--ink); color: #fff; font-weight: 700; padding: 0 14px; white-space: nowrap; overflow-wrap: normal; }
 
     /* Conversation */
     .me { align-self: flex-end; background: var(--card); border: 2px solid var(--line); border-radius: 24px 24px 6px 24px; padding: 10px 16px; font-size: 19px; max-width: 90%; }
@@ -114,12 +116,21 @@
     .stop b { width: 36px; height: 36px; border-radius: 8px; background: #fff; }
 
     /* Floating nav with the mic */
-    .nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); width: min(424px, calc(100% - 32px)); height: 84px; background: var(--ink); border-radius: 999px; display: grid; grid-template-columns: 1fr 112px 1fr; align-items: center; z-index: 10; }
-    .tab { color: #fff; opacity: 0.65; font-size: 16px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; justify-content: center; }
+    .nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); width: min(424px, calc(100% - 32px)); height: 84px; background: var(--ink); border-radius: 999px; display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); align-items: center; z-index: 10; }
+    .tab { color: #fff; opacity: 0.65; font-size: 16px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; justify-content: center; min-width: 0; text-align: center; line-height: 1.1; overflow-wrap: anywhere; }
     .tab[aria-current="page"] { opacity: 1; }
     .tab svg { width: 24px; height: 24px; }
     .mic { width: 108px; height: 108px; margin-top: -44px; border-radius: 50%; background: var(--marigold); color: #fff; border: 8px solid var(--cream); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; gap: 2px; justify-self: center; }
     .mic svg { width: 34px; height: 34px; }
+    .mic span { font-size: 15px; line-height: 1.1; text-align: center; max-width: 88px; }
+
+    /* Language */
+    .langbtn { align-self: flex-end; border: 2px solid var(--ink); border-radius: 999px; padding: 4px 14px; font-size: 17px; font-weight: 700; background: var(--card); min-height: 44px; }
+    .picker { position: fixed; inset: 0; background: var(--cream); z-index: 30; padding: 32px 18px; overflow-y: auto; }
+    .picker h2 { font-size: 30px; color: var(--ink); margin: 0 auto 18px; max-width: 460px; }
+    .langs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 460px; margin: 0 auto; }
+    .langs button { min-height: 72px; border-radius: 20px; border: 2px solid var(--ink); background: var(--card); font-size: 22px; font-weight: 700; }
+    .langs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
   </style>
 </head>
 <body>
@@ -127,7 +138,8 @@
     <!-- Ghar (home) -->
     <section id="home" aria-label="Ghar">
       <div style="display:flex;flex-direction:column;gap:14px">
-        <h1 id="hello" class="hello serif">Namaste ji,<br />boliye kya likhna hai?<small>Mic dabaiye aur aaram se boliye</small></h1>
+        <button type="button" id="langBtn" class="langbtn" aria-label="Bhasha / Language">🌐 <span id="langName">हिंदी</span></button>
+        <h1 id="hello" class="hello serif"><span data-i18n="hello1">Namaste ji,</span><br /><span data-i18n="hello2">boliye kya likhna hai?</span><small data-i18n="helloSub">Mic dabaiye aur aaram se boliye</small></h1>
 
         <div id="convo" hidden style="display:flex;flex-direction:column;gap:10px">
           <p id="me" class="me"></p>
@@ -137,34 +149,35 @@
 
         <div id="dash" style="display:flex;flex-direction:column;gap:14px">
           <div class="bento">
-            <button type="button" id="balTile" class="tile bal" data-say="Kitna bacha?">
-              <div class="k">Bacha hai</div>
+            <button type="button" id="balTile" class="tile bal" data-say="Kitna bacha?" data-label="chipBal">
+              <div class="k" data-i18n="balK">Bacha hai</div>
               <div id="bal" class="num">—</div>
-              <div id="balSub" class="sub">Boliye: "Pension aayi 28 hazaar"</div>
+              <div id="balSub" class="sub"></div>
             </button>
             <div id="jpTile" class="tile jp" hidden>
-              <div class="k">Jeevan Pramaan</div>
+              <div class="k" data-i18n="jpK">Jeevan Pramaan</div>
               <div id="jpWhen" class="num">—</div>
-              <div class="k">aakhri din 30 Nov</div>
-              <button type="button" class="done" id="jpDone">Ho gaya ✓</button>
+              <div class="k" data-i18n="jpLast">aakhri din 30 Nov</div>
+              <button type="button" class="done" id="jpDone" data-i18n="jpDone">Ho gaya ✓</button>
             </div>
             <button type="button" id="owedTile" class="tile owed" data-tab="hisaab">
-              <div class="k">Helpers ko dena</div>
+              <div class="k" data-i18n="owedK">Helpers ko dena</div>
               <div id="owed" class="num">₹0</div>
-              <div id="owedSub" class="k">Hisaab dekhein</div>
+              <div id="owedSub" class="k"></div>
             </button>
           </div>
-          <div class="chips" aria-label="Aise boliye (try saying)">
-            <button type="button" class="chip" data-say="Kitna bacha?">Kitna bacha?</button>
-            <button type="button" class="chip" data-say="Doodhwale ko 60 diye">Doodhwale ko 60 diye</button>
-            <button type="button" class="chip" data-say="Bete ko hisaab bhej do">Hisaab bhejo</button>
+          <!-- Chips show the user's language but send a fixed command the rules always understand. -->
+          <div class="chips">
+            <button type="button" class="chip" data-say="Kitna bacha?" data-label="chipBal" data-i18n="chipBal">Kitna bacha?</button>
+            <button type="button" class="chip" data-say="Doodhwale ko 60 diye" data-label="chipMilk" data-i18n="chipMilk">Doodhwale ko 60 diye</button>
+            <button type="button" class="chip" data-say="Bete ko hisaab bhej do" data-label="chipShare" data-i18n="chipShare">Hisaab bhejo</button>
           </div>
         </div>
 
-        <button type="button" id="typeToggle" class="typebtn">⌨ Likh kar bhejiye (type instead)</button>
+        <button type="button" id="typeToggle" class="typebtn" data-i18n="typeBtn">⌨ Likh kar bhejiye</button>
         <form class="type" id="typeForm" hidden>
-          <input id="typeInput" placeholder="Jaise: Dawai 500 ki li" autocomplete="off" aria-label="Likh kar bhejiye" />
-          <button type="submit">Bhejo</button>
+          <input id="typeInput" data-i18n-ph="typePh" placeholder="Jaise: Dawai 500 ki li" autocomplete="off" />
+          <button type="submit" data-i18n="send">Bhejo</button>
         </form>
       </div>
     </section>
@@ -175,19 +188,19 @@
         <div class="hero">
           <div id="hMonth" class="k"></div>
           <div id="hBal" class="num">—</div>
-          <div id="hSub" class="sub">bacha hai</div>
+          <div id="hSub" class="sub"></div>
         </div>
         <div class="bar" aria-hidden="true"><b id="spentBar"></b></div>
-        <h2>Helpers ko dena</h2>
+        <h2 data-i18n="duesH">Helpers ko dena</h2>
         <div id="dues" style="display:flex;flex-direction:column;gap:10px"></div>
-        <h2>Pichle kharche</h2>
+        <h2 data-i18n="recentH">Pichle kharche</h2>
         <ul id="recent" class="list"></ul>
-        <button type="button" class="btn wa" data-say="Bete ko hisaab bhej do">Parivaar ko WhatsApp karein</button>
+        <button type="button" class="btn wa" data-say="Bete ko hisaab bhej do" data-label="chipShare" data-i18n="share">Parivaar ko WhatsApp karein</button>
         <details class="setup" id="helperSetup">
-          <summary>⚙ Helpers set karein (rate, naam, UPI)</summary>
+          <summary data-i18n="setup">⚙ Helpers set karein (rate, naam, UPI)</summary>
           <div id="helpers"></div>
         </details>
-        <p class="note">Aapki awaaz save nahi hoti. PaisaSaathi kabhi PIN ya OTP nahi maangta.</p>
+        <p class="note" data-i18n="privacy">Aapki awaaz save nahi hoti. PaisaSaathi kabhi PIN ya OTP nahi maangta.</p>
         <p class="note" id="status"></p>
       </div>
     </section>
@@ -198,18 +211,24 @@
     <div id="listenTitle" class="big serif">Sun raha hoon…</div>
     <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <div id="listenTip" class="tip">Aaram se boliye. Khatam ho to "Bas" dabaiye.</div>
-    <button type="button" id="stop" class="stop"><b></b>Bas</button>
+    <button type="button" id="stop" class="stop"><b></b><span data-i18n="stop">Bas</span></button>
+  </div>
+
+  <!-- Language picker: shown on first visit and from the 🌐 button -->
+  <div id="picker" class="picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle" hidden>
+    <h2 id="pickerTitle" class="serif" data-i18n="langTitle">Apni bhasha chuniye</h2>
+    <div id="langList" class="langs"></div>
   </div>
 
   <nav class="nav" aria-label="PaisaSaathi">
     <button type="button" class="tab" data-tab="home" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Ghar
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Ghar</span>
     </button>
-    <button type="button" id="mic" class="mic" aria-label="Boliye (speak)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Boliye
+    <button type="button" id="mic" class="mic">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-i18n="navMic">Boliye</span>
     </button>
     <button type="button" class="tab" data-tab="hisaab">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12M6 9h12M10 4c3 0 5 1.5 5 5s-2 5-5 5H6l8 7"/></svg>Hisaab
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12M6 9h12M10 4c3 0 5 1.5 5 5s-2 5-5 5H6l8 7"/></svg><span data-i18n="navHisaab">Hisaab</span>
     </button>
   </nav>
   <script type="module" src="app.js"></script>

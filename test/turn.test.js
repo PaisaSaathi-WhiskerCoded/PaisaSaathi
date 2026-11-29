@@ -126,3 +126,46 @@ test("a new full request while a question is open is not taken as a correction",
   assert.equal(r.summary.pension, null); // the pension was not overwritten with 1500
   assert.match((await t.turn("nahi")).say, /nahi likha/);
 });
+
+test("multilingual: Tamil expense, read back and saved in Tamil", async () => {
+  const t = fresh();
+  await t.turn("பென்ஷன் வந்தது 28000", "ta");
+  let r = await t.turn("ஆம்", "ta");
+  assert.match(r.say, /சேமித்தேன்/);
+  r = await t.turn("பால்காரருக்கு 60 ரூபாய் கொடுத்தேன்", "ta");
+  assert.equal(r.state, "confirm");
+  assert.match(r.say, /பால்காரர்: ₹60 கொடுத்தது\. சேமிக்கவா\?/);
+  assert.match(r.speak, /60 ரூபாய்/); // spoken currency word in Tamil
+  r = await t.turn("ஆம்", "ta");
+  assert.match(r.say, /₹27,940 மீதி உள்ளது/);
+  r = await t.turn("எவ்வளவு மீதி?", "ta");
+  assert.match(r.say, /₹27,940 மீதி உள்ளது\./);
+});
+
+test("multilingual: Bengali no, English flow, Marathi correction", async () => {
+  const t = fresh();
+  await t.turn("দুধওয়ালাকে 60 টাকা দিলাম", "bn");
+  assert.match((await t.turn("না", "bn")).say, /লিখলাম না/);
+  let r = await t.turn("I paid 60 rupees to the milkman", "en");
+  assert.match(r.say, /₹60 paid to the milkman\. Shall I save it\?/);
+  assert.match((await t.turn("yes", "en")).say, /^Saved\./);
+  await t.turn("दूधवाल्याला 60 रुपये दिले", "mr");
+  r = await t.turn("नाही, 70", "mr");
+  assert.match(r.say, /लिहिलं/);
+  assert.equal(r.summary.recent[0].amount, 70);
+});
+
+test("multilingual: scam warnings in the user's language", async () => {
+  const t = fresh();
+  let r = await t.turn("পুলিশ বলছে 50000 পাঠাও নইলে গ্রেফতার", "bn");
+  assert.equal(r.state, "warning");
+  assert.match(r.say, /পুলিশ বা CBI.*1930/s);
+  r = await t.turn("ஓடிபி சொல்லுங்கள் என்று கேட்டார்கள்", "ta");
+  assert.match(r.say, /OTP.*1930/s);
+  assert.equal((await t.turn("Police wale ne kaha paise bhejo warna arrest", "hi")).say.startsWith("Ruk jaiye"), true);
+});
+
+test("unknown language falls back to Hindi", async () => {
+  const t = fresh();
+  assert.match((await t.turn("Kitna bacha?", "xx")).say, /Pehle pension bataiye/);
+});

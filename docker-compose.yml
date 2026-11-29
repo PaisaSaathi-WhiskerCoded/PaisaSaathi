@@ -9,10 +9,8 @@ services:
       GNANI_API_KEY: ${GNANI_API_KEY:-}
       GNANI_BASE_URL: ${GNANI_BASE_URL:-https://api.vachana.ai}
       GNANI_STT_MODEL: ${GNANI_STT_MODEL:-prisma-v3.0}
-      GNANI_STT_LANGUAGE: ${GNANI_STT_LANGUAGE:-hi-IN,en-IN}
-      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v2.5}
-      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Nalini}
-      GNANI_TTS_LANGUAGE: ${GNANI_TTS_LANGUAGE:-hi-IN}
+      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v3.0}
+      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Shivani}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
     volumes:

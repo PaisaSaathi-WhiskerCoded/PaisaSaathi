@@ -1,39 +1,45 @@
 // One conversation turn: safety check -> pending question -> intent -> confirm -> save -> reply.
+// Replies come from i18n.js in the user's language; all maths stays in ledger.js.
 import QRCode from "qrcode";
-import { detectIntent, parseAmounts, parseItems, scamCheck, is, ROLES, CONFUSABLE, HELPLINE } from "./hinglish.js";
+import { detectIntent, parseAmounts, parseItems, scamCheck, is, ROLES, CONFUSABLE } from "./hinglish.js";
 import { load, save, apply, undo, dues, spent, summary, cycle, helper, aliases, jeevanPramaan } from "./ledger.js";
+import { m, pickLang, roleName, catName, currencyWord, SCAM_GROUP } from "./i18n.js";
 
 const WRITES = new Set(["set_pension", "set_rate", "log_expense", "helper_absent", "helper_advance", "set_name", "jeevan_done"]);
 const NEEDS_AMOUNT = new Set(["set_pension", "set_rate", "log_expense", "helper_advance"]);
-const CATEGORY_WORDS = { medicine: "dawai", doctor: "doctor", vegetables: "sabzi", grocery: "kirana", electricity: "bijli",
-  gas: "gas", phone: "phone", travel: "aane-jaane", helper: "helpers", advance: "advance", other: "baaki cheezon" };
+const CATEGORIES = ["medicine", "doctor", "vegetables", "grocery", "electricity", "gas", "phone", "travel", "helper", "advance", "other"];
 const UPI_ID = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
 const rs = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-lite-latest" }) {
   let ledger = load(file);
   let pending = null;
   let last = null;
-  // Spoken name: "Kamla ko" once set, otherwise "kaamwali bai ko".
-  const to = (role) => helper(ledger, role)?.nickname || ROLES[role].to;
+  let L = "hi"; // language of the current turn
+  const t = (id, p) => m(L, id, p);
+  // Spoken name: the helper's own name once set ("Kamla"), otherwise the role in this language.
+  const to = (role) => helper(ledger, role)?.nickname || roleName(L, role);
 
   const reply = (text, extra = {}) => {
-    const say = text[0].toUpperCase() + text.slice(1);
-    // Spoken form: "₹1,740" reads more naturally as "1,740 rupaye".
-    last = { say, speak: say.replace(/₹([\d,]+)/g, "$1 rupaye"), state: pending ? (pending.ask === "confirm" || pending.ask === "pay" ? "confirm" : "clarify") : "idle", ...extra };
+    const say = cap(text);
+    // Spoken form: "₹1,740" reads more naturally as "1,740 rupaye" (or the word in this language).
+    last = { say, speak: say.replace(/₹([\d,]+)/g, `$1 ${currencyWord(L)}`), lang: L,
+      state: pending ? (pending.ask === "confirm" || pending.ask === "pay" ? "confirm" : "clarify") : "idle", ...extra };
     return { ...last, summary: summary(ledger) };
   };
 
   function readback(a) {
+    const p = { amt: rs(a.amount || 0), name: a.role ? to(a.role) : "", n: a.days };
     switch (a.intent) {
-      case "set_pension": return `Pension ${rs(a.amount)} aayi.`;
-      case "set_rate": return a.rateType === "daily" ? `${to(a.role)} ka rate ${rs(a.amount)} roz.` : `${to(a.role)} ki tankhwah ${rs(a.amount)} mahina.`;
-      case "log_expense": return a.role ? `${rs(a.amount)} ${to(a.role)} ko diye.` : `${rs(a.amount)} ${CATEGORY_WORDS[a.category] || "kharch"} par.`;
-      case "helper_absent": return `${to(a.role)} ki ${a.days} din ki chhutti${a.yesterday ? ", kal" : ""}.`;
-      case "helper_advance": return `${to(a.role)} ko ${rs(a.amount)} advance.`;
-      case "set_name": return `${ROLES[a.role].to} ka naam ${a.name[0].toUpperCase()}${a.name.slice(1)}.`;
-      case "jeevan_done": return "Jeevan Pramaan jama ho gaya.";
+      case "set_pension": return t("rbPension", p);
+      case "set_rate": return t(a.rateType === "daily" ? "rbRateDaily" : "rbRateMonthly", p);
+      case "log_expense": return a.role ? t("rbPaidHelper", p) : t("rbSpent", { ...p, cat: catName(L, a.category) });
+      case "helper_absent": return t("rbAbsent", p);
+      case "helper_advance": return t("rbAdvance", p);
+      case "set_name": return t("rbName", { role: roleName(L, a.role), name: cap(a.name) });
+      case "jeevan_done": return t("rbJeevan");
     }
   }
 
@@ -41,16 +47,16 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
   function propose(action) {
     if (NEEDS_AMOUNT.has(action.intent) && !(action.amount > 0)) {
       pending = { ask: "amount", action };
-      return reply("Kitne rupaye?");
+      return reply(t("howMuch"));
     }
     if (CONFUSABLE[action.amount] && ["log_expense", "helper_advance"].includes(action.intent)) {
       pending = { ask: "choice", action, options: [action.amount, CONFUSABLE[action.amount]] };
-      return reply(`${action.amount} ya ${CONFUSABLE[action.amount]}?`, { card: { type: "choice", options: pending.options } });
+      return reply(t("choice", { a: action.amount, b: CONFUSABLE[action.amount] }), { card: { type: "choice", options: pending.options } });
     }
     pending = { ask: "confirm", action };
     const outgoing = ["log_expense", "helper_advance"].includes(action.intent);
-    const big = !outgoing ? "" : action.amount >= 50000 ? " Badi rakam hai, ek baar bete ya beti se pooch lijiye." : action.amount >= 10000 ? " Badi rakam hai, dhyan se." : "";
-    return reply(`${readback(action)}${big} Likh doon?`, { card: { type: "confirm", amount: action.amount, text: readback(action) } });
+    const big = !outgoing ? "" : action.amount >= 50000 ? ` ${t("veryBig")}` : action.amount >= 10000 ? ` ${t("big")}` : "";
+    return reply(`${readback(action)}${big} ${t("confirmQ")}`, { card: { type: "confirm", amount: action.amount, text: readback(action) } });
   }
 
   // Several items from one sentence: one read-back, one "haan".
@@ -58,7 +64,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
   function proposeBatch(items) {
     pending = { ask: "confirm", batch: items };
     const total = items.reduce((s, a) => s + a.amount, 0);
-    return reply(`${items.map(readback).join(" ")} Kul ${rs(total)}. Likh doon?`,
+    return reply(`${items.map(readback).join(" ")} ${t("total", { amt: rs(total) })} ${t("confirmQ")}`,
       { card: { type: "batch", amount: total, items: items.map((a) => ({ text: readback(a), amount: a.amount })) } });
   }
 
@@ -67,8 +73,8 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     items.forEach((a) => apply(ledger, a));
     save(file, ledger);
     const s = summary(ledger);
-    return reply(`${items.length} kharche likh diye.${s.balance != null ? ` Ab ${rs(s.balance)} bacha hai.` : ""}`,
-      { card: { type: "saved", amount: items.reduce((t, a) => t + a.amount, 0), text: `${items.length} kharche` } });
+    return reply(`${t("batchSaved", { n: items.length })}${s.balance != null ? ` ${t("leftNow", { amt: rs(s.balance) })}` : ""}`,
+      { card: { type: "saved", amount: items.reduce((sum, a) => sum + a.amount, 0), text: t("batchSaved", { n: items.length }) } });
   }
 
   function commit(action) {
@@ -77,15 +83,15 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     save(file, ledger);
     const s = summary(ledger);
     let after = "";
-    if (["log_expense", "helper_advance"].includes(action.intent) && s.balance != null) after = ` Ab ${rs(s.balance)} bacha hai.`;
-    if (action.intent === "set_pension") after = ` Agli pension tak roz ${rs(s.safePerDay)} kharch kar sakte hain.`;
-    if (action.intent === "helper_absent") { const d = dues(ledger, action.role); if (d) after = ` Ab ${to(action.role)} ka ${rs(d.due)} banta hai.`; }
-    return reply(`Likh diya.${after}`, { card: { type: "saved", amount: action.amount, text: readback(action) } });
+    if (["log_expense", "helper_advance"].includes(action.intent) && s.balance != null) after = ` ${t("leftNow", { amt: rs(s.balance) })}`;
+    if (action.intent === "set_pension") after = ` ${t("perDay", { amt: rs(s.safePerDay) })}`;
+    if (action.intent === "helper_absent") { const d = dues(ledger, action.role); if (d) after = ` ${t("owedNow", { name: to(action.role), amt: rs(d.due) })}`; }
+    return reply(`${t("saved")}${after}`, { card: { type: "saved", amount: action.amount, text: readback(action) } });
   }
 
   function askRate(role, then) {
     pending = { ask: "rate", role, then };
-    return reply(ROLES[role].rateType === "daily" ? `${to(role)} ko roz kitna dete hain?` : `${to(role)} ko mahine ka kitna dete hain?`);
+    return reply(t(ROLES[role].rateType === "daily" ? "rateDailyQ" : "rateMonthlyQ", { name: to(role) }));
   }
 
   async function payCard(role, amount) {
@@ -93,8 +99,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     const name = h.nickname || h.name;
     const link = `upi://pay?pa=${h.upiId}&pn=${encodeURIComponent(name)}&am=${amount}&cu=INR&tn=${encodeURIComponent("PaisaSaathi")}`;
     pending = { ask: "paid", role, amount };
-    return reply(`QR scan kijiye, ya UPI app kholiye. PIN sirf apni UPI app mein daaliye. Payment ho jaye to "haan" boliye.`,
-      { card: { type: "pay", amount, upiId: h.upiId, name, link, qr: await QRCode.toDataURL(link, { margin: 1, width: 240 }) } });
+    return reply(t("payHow"), { card: { type: "pay", amount, upiId: h.upiId, name, link, qr: await QRCode.toDataURL(link, { margin: 1, width: 240 }) } });
   }
 
   async function handle(a, text) {
@@ -103,37 +108,37 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
       case "undo": {
         const kind = undo(ledger);
         save(file, ledger);
-        return reply(kind ? "Pichli entry hata di." : "Hatane ke liye kuch nahi hai.");
+        return reply(t(kind ? "undone" : "nothingToUndo"));
       }
-      case "repeat": return last ? { ...last, summary: summary(ledger) } : reply("Abhi tak kuch nahi kaha.");
-      case "slower": return last ? { ...last, slow: true, summary: summary(ledger) } : reply("Abhi tak kuch nahi kaha.");
+      case "repeat": return last ? { ...last, summary: summary(ledger) } : reply(t("nothingYet"));
+      case "slower": return last ? { ...last, slow: true, summary: summary(ledger) } : reply(t("nothingYet"));
       case "query_balance": {
         const s = summary(ledger);
-        if (s.balance == null) return reply(`Pehle pension bataiye. Jaise: "Pension aayi 28 hazaar".`);
-        const owed = s.owed ? ` Helpers ka ${rs(s.owed)} dena baaki hai.` : "";
-        return reply(`${rs(s.balance)} bacha hai. Agli pension tak roz ${rs(s.safePerDay)} kharch kar sakte hain.${owed}`,
+        if (s.balance == null) return reply(t("needPension"));
+        const owed = s.owed ? ` ${t("helpersOwed", { amt: rs(s.owed) })}` : "";
+        return reply(`${t("balance", { amt: rs(s.balance) })} ${t("perDay", { amt: rs(s.safePerDay) })}${owed}`,
           { card: { type: "balance", amount: s.balance, perDay: s.safePerDay } });
       }
       case "query_spend": {
         const amount = spent(ledger, { since: cycle(ledger).start, role: a.role, category: a.role ? null : a.category });
-        const what = a.role ? to(a.role) : CATEGORY_WORDS[a.category] || "sab";
-        return reply(`Is mahine ${what} par ${rs(amount)} gaya.`, { card: { type: "amount", amount, text: what } });
+        const what = a.role ? to(a.role) : catName(L, a.category);
+        return reply(t("spent", { what, amt: rs(amount) }), { card: { type: "amount", amount, text: what } });
       }
       case "query_dues": {
         const d = dues(ledger, a.role);
         if (!d) return askRate(a.role, "query_dues");
-        const how = d.rateType === "daily" ? `${d.days - d.absent} din, ${rs(d.rate)} roz` : `Tankhwah ${rs(d.rate)}`;
-        const minus = [d.absent && `${d.absent} din chhutti`, d.advance && `${rs(d.advance)} advance`, d.paid && `${rs(d.paid)} pehle diye`].filter(Boolean).join(", ");
-        return reply(`${to(a.role)} ka ${rs(d.due)} banta hai. ${how}${minus ? `, minus ${minus}` : ""}.`, { card: { type: "dues", ...d } });
+        const how = d.rateType === "daily" ? t("duesDaily", { days: d.days - d.absent, rate: rs(d.rate) }) : t("duesMonthly", { rate: rs(d.rate) });
+        const minus = [d.absent && t("offDays", { n: d.absent }), d.advance && t("advanceAmt", { amt: rs(d.advance) }), d.paid && t("paidBefore", { amt: rs(d.paid) })].filter(Boolean).join(", ");
+        return reply(`${t("dues", { name: to(a.role), amt: rs(d.due) })} ${how}${minus ? `, ${t("minus")} ${minus}` : ""}.`, { card: { type: "dues", ...d } });
       }
       case "pay_helper": {
         const d = dues(ledger, a.role);
         if (!a.amount && !d) return askRate(a.role, "pay_helper");
         const amount = a.amount || d.due;
-        if (!amount) return reply(`${to(a.role)} ka kuch baaki nahi hai.`);
-        if (!helper(ledger, a.role).upiId) return reply(`${to(a.role)} ka UPI ID nahi hai. Neeche "Helpers" mein daal dijiye.`);
+        if (!amount) return reply(t("nothingDue", { name: to(a.role) }));
+        if (!helper(ledger, a.role).upiId) return reply(t("noUpi", { name: to(a.role) }));
         pending = { ask: "pay", role: a.role, amount };
-        return reply(`${to(a.role)} ko ${rs(amount)} bhejun?`, { card: { type: "confirm", amount, text: `${ROLES[a.role].name} ko UPI se` } });
+        return reply(t("sendQ", { name: to(a.role), amt: rs(amount) }), { card: { type: "confirm", amount, text: `${to(a.role)} · UPI` } });
       }
       case "paid_done": {
         const d = dues(ledger, a.role);
@@ -141,22 +146,21 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
       }
       case "jeevan_info": {
         const j = jeevanPramaan(ledger);
-        if (j.done) return reply("Is saal ka Jeevan Pramaan jama ho chuka hai.");
-        const when = j.daysLeft > 0 && j.daysLeft <= 61 ? `30 November tak, yaani ${j.daysLeft} din mein` : j.daysLeft === 0 ? "aaj aakhri din hai" : "har saal November mein";
-        return reply(`Jeevan Pramaan ${when} jama karna hai, warna pension ruk sakti hai. Bank, post office, CSC ya Jeevan Pramaan Face app se kar sakte hain. Koi phone karke link bheje to woh dhokha hai. Ho jaye to boliye "Jeevan Pramaan jama kar diya".`,
-          { card: { type: "jeevan", daysLeft: j.daysLeft } });
+        if (j.done) return reply(t("jeevanDone"));
+        const when = j.daysLeft > 0 && j.daysLeft <= 61 ? t("jeevanDays", { n: j.daysLeft }) : j.daysLeft === 0 ? t("jeevanToday") : t("jeevanNov");
+        return reply(t("jeevanInfo", { when }), { card: { type: "jeevan", daysLeft: j.daysLeft } });
       }
       case "share": {
-        const text = shareText(summary(ledger));
-        return reply("Hisaab taiyaar hai. WhatsApp par bhejne ke liye neeche button dabaiye.",
-          { card: { type: "share", text, link: `https://wa.me/?text=${encodeURIComponent(text)}` } });
+        const msg = shareText(summary(ledger), L);
+        return reply(t("shareReady"), { card: { type: "share", text: msg, link: `https://wa.me/?text=${encodeURIComponent(msg)}` } });
       }
       default:
-        return reply(`Aap aise bol sakte hain: "Pension aayi 28 hazaar", "Doodhwale ko 60 diye", ya "Kitna bacha?"`);
+        return reply(t("help"));
     }
   }
 
   // Returns a reply when the text answers the open question, otherwise null.
+  // "No" is checked before "yes": a missed yes is safer than saving on a misheard no.
   async function resolvePending(text) {
     const p = pending;
     // A complete new request ("Kaamwali ko 1500 diye") replaces the open question;
@@ -164,14 +168,15 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     const fresh = parseItems(text, aliases(ledger)) || detectIntent(text, aliases(ledger));
     if (fresh && !["repeat", "slower"].includes(fresh.intent)) { pending = null; return null; }
     const amount = parseAmounts(text)[0];
+    const yes = is("yes", text) && !is("no", text);
     if (p.ask === "confirm" && p.batch) {
-      if (is("yes", text) && !amount) return commitBatch(p.batch);
-      if (amount || is("no", text)) { pending = null; return reply("Theek hai, nahi likha. Phir se poora boliye."); }
+      if (amount || is("no", text)) { pending = null; return reply(t("batchRetry")); }
+      if (yes) return commitBatch(p.batch);
     }
     if (p.ask === "confirm" && p.action) {
       if (amount && p.action.amount != null) return commit({ ...p.action, amount }); // "nahi, sattar"
-      if (is("yes", text)) return commit(p.action);
-      if (is("no", text)) { pending = null; return reply("Theek hai, nahi likha."); }
+      if (is("no", text)) { pending = null; return reply(t("cancelled")); }
+      if (yes) return commit(p.action);
     }
     if (p.ask === "amount" && amount) return propose({ ...p.action, amount });
     if (p.ask === "choice" && amount) return commit({ ...p.action, amount });
@@ -183,25 +188,28 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
       return handle({ intent: p.then, role: p.role }, text);
     }
     if (p.ask === "pay") {
-      if (is("yes", text)) return payCard(p.role, p.amount);
-      if (is("no", text)) { pending = null; return reply("Theek hai, nahi bheja."); }
+      if (is("no", text)) { pending = null; return reply(t("notSent")); }
+      if (yes) return payCard(p.role, p.amount);
     }
     if (p.ask === "paid") {
-      if (is("yes", text)) return commit({ intent: "log_expense", role: p.role, amount: p.amount, category: "helper", method: "upi", text });
-      if (is("no", text)) { pending = null; return reply(`Theek hai. Jab ho jaye to boliye "${to(p.role)} ko bhej diya".`); }
+      if (is("no", text)) { pending = null; return reply(t("paidLater", { name: to(p.role) })); }
+      if (yes) return commit({ intent: "log_expense", role: p.role, amount: p.amount, category: "helper", method: "upi", text });
     }
-    if (is("no", text)) { pending = null; return reply("Theek hai, chhod diya."); }
+    if (is("no", text)) { pending = null; return reply(t("dropped")); }
     pending = null; // a new request replaces the open question
     return null;
   }
 
-  async function turn(rawText) {
+  async function turn(rawText, lang) {
+    L = pickLang(lang);
     const text = String(rawText || "").trim().slice(0, 500);
-    if (!text) return reply("Kuch sunai nahi diya. Phir se boliye.");
+    if (!text) return reply(t("didntHear"));
     const scam = scamCheck(text);
     if (scam) {
       pending = null;
-      return reply(`${scam.say} ${HELPLINE}`, { state: "warning", card: { type: "warning", level: scam.level, id: scam.id } });
+      // Hindi keeps the detailed message for each scam type; other languages get one of three plain warnings.
+      const warning = L === "hi" ? scam.say : t(SCAM_GROUP[scam.id] || "scamOther");
+      return reply(`${warning} ${t("helpline")}`, { state: "warning", card: { type: "warning", level: scam.level, id: scam.id } });
     }
     if (pending) {
       const answered = await resolvePending(text);
@@ -219,7 +227,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     if (rate != null && rate !== "" && !(Number(rate) > 0 && Number(rate) <= 1e6)) throw new Error("Rate must be a positive amount");
     if (rateType && !["daily", "monthly"].includes(rateType)) throw new Error("Rate type must be daily or monthly");
     if (upiId && !UPI_ID.test(upiId)) throw new Error("UPI ID looks wrong, e.g. name@okaxis");
-    if (nickname && !/^[\p{L} ]{2,20}$/u.test(nickname)) throw new Error("Name: 2-20 letters, e.g. Kamla");
+    if (nickname && !/^[\p{L}\p{M} ]{2,20}$/u.test(nickname)) throw new Error("Name: 2-20 letters, e.g. Kamla");
     Object.assign(h, {
       rate: rate === "" || rate == null ? h.rate : Number(rate),
       rateType: rateType || h.rateType || ROLES[role].rateType,
@@ -234,13 +242,14 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
 }
 
 // The monthly summary a parent can forward to family. Plain text, so it works on any phone.
-export function shareText(s) {
-  const lines = ["PaisaSaathi: is mahine ka hisaab"];
-  if (s.pension != null) lines.push(`Pension: ${rs(s.pension)}`, `Kharch: ${rs(s.spent)}`, `Bacha: ${rs(s.balance)} (roz ${rs(s.safePerDay)} tak)`);
-  else lines.push(`Kharch: ${rs(s.spent)}`);
-  if (s.dues.length) lines.push(`Helpers ko dena: ${s.dues.map((d) => `${d.name} ${rs(d.due)}`).join(", ")}`);
-  if (s.recent.length) lines.push(`Pichle kharche: ${s.recent.slice(0, 5).map((e) => `${e.text || e.category} ${rs(e.amount)}`).join("; ")}`);
-  if (s.jeevanPramaan?.show) lines.push(`Yaad dilayein: Jeevan Pramaan ${s.jeevanPramaan.daysLeft} din mein jama karna hai.`);
+export function shareText(s, lang = "hi") {
+  const t = (id, p) => m(lang, id, p);
+  const lines = [t("shTitle")];
+  if (s.pension != null) lines.push(`${t("shPension")}: ${rs(s.pension)}`, `${t("shSpent")}: ${rs(s.spent)}`, `${t("shLeft")}: ${rs(s.balance)} (${t("shPerDay", { amt: rs(s.safePerDay) })})`);
+  else lines.push(`${t("shSpent")}: ${rs(s.spent)}`);
+  if (s.dues.length) lines.push(`${t("shDues")}: ${s.dues.map((d) => `${d.name} ${rs(d.due)}`).join(", ")}`);
+  if (s.recent.length) lines.push(`${t("shRecent")}: ${s.recent.slice(0, 5).map((e) => `${e.text || catName(lang, e.category)} ${rs(e.amount)}`).join("; ")}`);
+  if (s.jeevanPramaan?.show) lines.push(t("shJeevan", { n: s.jeevanPramaan.daysLeft }));
   return lines.join("\n");
 }
 
@@ -248,9 +257,10 @@ export function shareText(s) {
 const INTENTS = ["set_pension", "set_rate", "log_expense", "helper_absent", "helper_advance", "query_balance",
   "query_spend", "query_dues", "pay_helper", "undo", "help"];
 async function askGemini(text, key, model) {
-  const prompt = `You turn one Hindi/Hinglish sentence from an older Indian person about household money into JSON.
+  const prompt = `You turn one sentence from an older Indian person about household money into JSON.
+The sentence may be in Hindi, Hinglish, English, Bengali, Marathi, Tamil, Telugu, Kannada, Malayalam, Gujarati or Punjabi.
 Intents: ${INTENTS.join(", ")}. Helper roles: ${Object.keys(ROLES).join(", ")}.
-Categories: ${Object.keys(CATEGORY_WORDS).join(", ")}. amount is rupees as a number, days is a number.
+Categories: ${CATEGORIES.join(", ")}. amount is rupees as a number, days is a number.
 If the sentence is not about these, use intent "help". Sentence: ${JSON.stringify(text)}`;
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -278,7 +288,7 @@ If the sentence is not about these, use intent "help". Sentence: ${JSON.stringif
     return {
       intent: g.intent, role, amount,
       days: Number.isInteger(g.days) && g.days > 0 && g.days <= 31 ? g.days : 1,
-      category: CATEGORY_WORDS[g.category] ? g.category : role ? "helper" : "other",
+      category: CATEGORIES.includes(g.category) ? g.category : role ? "helper" : "other",
       rateType: ["daily", "monthly"].includes(g.rateType) ? g.rateType : role ? ROLES[role].rateType : null,
       via: "gemini",
     };

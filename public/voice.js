@@ -3,8 +3,9 @@ import { WavRecorder } from "./recorder.js";
 
 const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
+export function createVoice({ useGnani, lang = "hi", onStatus = () => {} }) {
   let gnaniOn = useGnani;
+  const locale = () => `${lang}-IN`; // "hi" -> "hi-IN" for the browser's own voice
   const recorder = new WavRecorder();
 
   // Falls back to the browser for the rest of the session if Gnani fails.
@@ -20,7 +21,7 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     await waitForStop(recorder);
     const { blob, seconds } = await recorder.stop();
     if (seconds < 0.4) throw new Error("Too short, please speak again");
-    const r = await fetch("/api/stt", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob });
+    const r = await fetch(`/api/stt?lang=${lang}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob });
     const data = await r.json();
     if (!r.ok) {
       const err = new Error(data.error || "Speech service failed");
@@ -34,7 +35,7 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     return new Promise((resolve, reject) => {
       if (!BrowserSR) return reject(new Error("Voice input needs Chrome or Edge"));
       const rec = new BrowserSR();
-      rec.lang = lang;
+      rec.lang = locale();
       rec.interimResults = false;
       let heard = "";
       rec.onresult = (e) => (heard = Array.from(e.results).map((x) => x[0].transcript).join(" "));
@@ -65,7 +66,7 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     const r = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, slow }),
+      body: JSON.stringify({ text, slow, lang }),
     });
     if (!r.ok) {
       const data = await r.json().catch(() => ({}));
@@ -115,9 +116,9 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     }
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
+    u.lang = locale();
     u.rate = slow ? 0.75 : 0.9; // a little slower for older listeners
-    const voice = speechSynthesis.getVoices().find((v) => v.lang === lang);
+    const voice = speechSynthesis.getVoices().find((v) => v.lang === locale());
     if (voice) u.voice = voice;
     await new Promise((resolve) => {
       u.onend = u.onerror = resolve;
@@ -125,5 +126,5 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     });
   }
 
-  return { listen, speak, stopSpeaking, get engine() { return gnaniOn ? "gnani" : "browser"; } };
+  return { listen, speak, stopSpeaking, setLang: (l) => (lang = l), get engine() { return gnaniOn ? "gnani" : "browser"; } };
 }

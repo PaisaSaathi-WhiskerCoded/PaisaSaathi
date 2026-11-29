@@ -1,5 +1,6 @@
 // Understanding Hindi/Hinglish speech: script normalising, Indian number words,
-// intents and the scam guard. Pure functions, no I/O.
+// intents and the scam guard. Other languages add their words through i18n.js. Pure functions, no I/O.
+import { NATIVE, CAT_NATIVE, hasNative } from "./i18n.js";
 
 // --- Devanagari -> rough Latin, so one set of rules covers both scripts ---
 const VOWELS = { "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऋ": "ri" };
@@ -157,38 +158,39 @@ export function findRole(text, aliases = {}) {
   const c = canon(text);
   const named = c.split(" ").map(skeleton).find((w) => aliases[w]);
   if (named) return aliases[named];
-  return Object.keys(ROLES).find((r) => ROLES[r].match.test(c)) || null;
+  return Object.keys(ROLES).find((r) => ROLES[r].match.test(c) || hasNative(NATIVE[r], text)) || null;
 }
 
 export function findCategory(text) {
   const c = canon(text);
-  return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].test(c)) || "other";
+  return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].test(c) || hasNative(CAT_NATIVE[k], text)) || "other";
 }
 
 const RX = {
-  yes: exact("haan", "han", "ha", "haa", "ji", "theek", "thik", "theek hai", "sahi", "ok", "okay", "yes", "likh do", "kar do", "bilkul", "hanji", "haan ji"),
-  no: exact("nahi", "nahin", "na", "no", "galat", "mat", "cancel", "rehne do"),
-  undo: any("pichla hatao", "pichhla hatao", "last vala hatao", "undo", "pichli entry", "galat entry"),
-  repeat: any("phir se", "fir se", "dobara bolo", "repeat", "kya bola"),
+  yes: exact("haan", "han", "ha", "haa", "ji", "theek", "thik", "theek hai", "sahi", "ok", "okay", "yes", "likh do", "kar do", "bilkul", "hanji", "haan ji", "sure", "correct", "save it"),
+  no: exact("nahi", "nahin", "na", "no", "galat", "mat", "cancel", "rehne do", "dont", "wrong"),
+  undo: any("pichla hatao", "pichhla hatao", "last vala hatao", "undo", "pichli entry", "galat entry", "delete last", "remove last"),
+  repeat: any("phir se", "fir se", "dobara bolo", "repeat", "kya bola", "say again"),
   slower: any("dhire", "dheere", "slow"),
   pension: any("pension", "penshan", "pensan"),
-  absent: any("chhutti", "chuti", "nahi aaya", "nahi aayi", "nahin aaya", "nahin aayi", "nahi aaye", "absent", "leave"),
+  absent: any("chhutti", "chuti", "nahi aaya", "nahi aayi", "nahin aaya", "nahin aayi", "nahi aaye", "absent", "leave", "didnt come", "did not come", "day off", "days off"),
   advance: any("advance", "edvans"),
-  daily: any("roj", "roz", "rozana", "daily", "har din", "din ka", "per day"),
+  daily: any("roj", "roz", "rozana", "daily", "har din", "din ka", "per day", "a day"),
   monthly: any("mahina", "mahine", "mahine ka", "monthly", "salary", "tankha", "tankhvah", "month"),
-  pay: any("bhej", "bhejo", "payment kar", "pay kar", "de do", "chuka do", "hisab karke"),
+  pay: any("bhej", "bhejo", "payment kar", "pay kar", "de do", "chuka do", "hisab karke", "send", "pay the", "pay my"),
   paidDone: any("bhej diya", "bhej diye", "ho gaya", "kar diya", "de diya", "payment ho"),
-  spent: any("diye", "diya", "die", "dia", "de diye", "kharch", "liya", "li", "lie", "bhara", "bhar diya", "paid", "kharida", "chukaya", "laga"),
-  balance: any("kitna bacha", "kitne bache", "balance", "bacha hai", "bache hai", "kitna paisa", "kitne paise"),
-  spendQuery: any("kitna gaya", "kitna kharch", "kharcha kitna", "kitna laga", "kitne gaye"),
-  dues: any("kitna bana", "kitna banta", "kitna dena", "kitna hua", "hisab", "hisaab", "baki", "baaki", "dena hai"),
+  spent: any("diye", "diya", "die", "dia", "de diye", "kharch", "liya", "li", "lie", "bhara", "bhar diya", "paid", "kharida", "chukaya", "laga", "gave", "spent", "bought"),
+  balance: any("kitna bacha", "kitne bache", "balance", "bacha hai", "bache hai", "kitna paisa", "kitne paise", "how much left", "how much is left", "how much money", "remaining"),
+  spendQuery: any("kitna gaya", "kitna kharch", "kharcha kitna", "kitna laga", "kitne gaye", "how much did i spend", "how much spent", "how much went"),
+  dues: any("kitna bana", "kitna banta", "kitna dena", "kitna hua", "hisab", "hisaab", "baki", "baaki", "dena hai", "owe", "dues", "how much to pay"),
   help: any("madad", "help", "kya kar sakte", "kaise"),
   jeevan: any("jivan praman", "jeevan pramaan", "jivan pramaan", "life certificate", "jivan parman"),
-  done: any("jama kar diya", "jama ho gaya", "ho gaya", "kar diya", "de diya", "submit", "jama kiya"),
-  family: any("bete ko", "beti ko", "bachon ko", "bachchon ko", "family", "parivar", "ghar valon", "whatsapp"),
-  tell: any("bhej", "bata", "share", "dikha"),
+  done: any("jama kar diya", "jama ho gaya", "ho gaya", "kar diya", "de diya", "submit", "jama kiya", "done"),
+  family: any("bete ko", "beti ko", "bachon ko", "bachchon ko", "family", "parivar", "ghar valon", "whatsapp", "my son", "my daughter"),
+  tell: any("bhej", "bata", "share", "dikha", "send", "tell"),
 };
-export const is = (name, text) => RX[name].test(canon(text));
+// Rules for Roman/Devanagari text, plus each language's own words (i18n.js) matched in the original script.
+export const is = (name, text) => RX[name].test(canon(text)) || hasNative(NATIVE[name] || [], text);
 
 // Rules-first intent detection. Returns null when unsure (then Gemini may try).
 export function detectIntent(text, aliases = {}) {
@@ -283,7 +285,10 @@ export function scamCheck(text) {
   if (AUTH.test(c) && (URGENT.test(c) || SECRET.test(c)) && MONEY.test(c)) {
     return { id: "pressure", level: "stop", say: "Ruk jaiye. Koi sarkari afsar phone par jaldi paise nahi maangta. Call kaatiye aur apne bete ya beti ko phone kijiye." };
   }
+  // Other languages: arrest, or police plus an amount, or a request for OTP/PIN.
+  const n = (k) => hasNative(NATIVE[k], text);
+  if (n("arrest") || (n("police") && /\d/.test(c))) return { id: "digital_arrest", level: "stop", say: SCAM[0].say };
+  if (n("otp")) return { id: "otp_share", level: "stop", say: SCAM[2].say };
+  if (n("pin")) return { id: "pin_to_receive", level: "stop", say: SCAM[1].say };
   return null;
 }
-
-export const HELPLINE = "Agar paise chale gaye hain to turant 1930 par call kijiye ya cybercrime.gov.in par shikayat kijiye.";
