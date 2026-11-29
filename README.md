@@ -96,7 +96,7 @@ Replies, screen labels, helper names and scam warnings are all in the chosen lan
 ## 🔁 How one turn works
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','primaryColor':'#FBF5EA','primaryTextColor':'#17140F','primaryBorderColor':'#17140F','lineColor':'#5E574B','edgeLabelBackground':'#FBF5EA'}}}%%
+%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','primaryColor':'#FBF5EA','primaryTextColor':'#17140F','primaryBorderColor':'#17140F','lineColor':'#E8620F','edgeLabelBackground':'#FBF5EA'}}}%%
 flowchart TB
   A(["🎙️ Tap and speak"]):::mic --> B["Speech to text<br/><sub>Gnani · browser fallback</sub>"]
   B --> C{"Scam check<br/>runs first"}:::scam
@@ -111,7 +111,7 @@ flowchart TB
   classDef scam fill:#FBD9D2,stroke:#8A2A17,color:#8A2A17
   classDef read fill:#DDF0E6,stroke:#0F6B4C,color:#0F6B4C
   classDef save fill:#D8F26B,stroke:#17140F,color:#17140F
-  classDef ink fill:#17140F,stroke:#17140F,color:#FBF5EA
+  classDef ink fill:#17140F,stroke:#E8620F,stroke-width:2px,color:#FBF5EA
 ```
 
 A turn takes about **1 to 1.8 seconds** (measured 29 Nov 2026): speech-to-text about 0.3 s, a spoken reply 0.65 to 1.4 s, and the code steps under 10 ms. The first sentence is spoken first, and the card appears before the audio.
@@ -121,22 +121,24 @@ A turn takes about **1 to 1.8 seconds** (measured 29 Nov 2026): speech-to-text a
 NPCI circular **OC 76A** blocks "open UPI app" links for person-to-person payments, so a simple pay button usually fails for a maid or a milkman. PaisaSaathi is built around how UPI works today:
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','actorBkg':'#FBF5EA','actorBorder':'#17140F','actorTextColor':'#17140F','signalColor':'#17140F','signalTextColor':'#17140F','noteBkgColor':'#D8F26B','noteBorderColor':'#17140F','noteTextColor':'#17140F','sequenceNumberColor':'#FFFFFF','labelBoxBkgColor':'#FBF5EA'}}}%%
+%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','actorBkg':'#FBF5EA','actorBorder':'#E8620F','actorTextColor':'#17140F','actorLineColor':'#E8620F','signalColor':'#E8620F','signalTextColor':'#17140F','noteBkgColor':'#D8F26B','noteBorderColor':'#17140F','noteTextColor':'#17140F','sequenceNumberColor':'#FFFFFF'}}}%%
 sequenceDiagram
   autonumber
-  actor U as Older user
-  participant P as PaisaSaathi
-  participant A as Their UPI app
-  actor H as Kamla (helper)
+  participant U as 👵 Older user
+  participant P as 🟠 PaisaSaathi
+  participant A as 📱 Their UPI app
+  participant H as 🧹 Kamla (helper)
+  rect rgb(251, 245, 234)
   U->>P: "Bai ko 3000 bhej do"
   P-->>U: "Kamla ko ₹3,000 bhejun?"
   U->>P: "Haan"
-  P-->>U: QR · UPI ID and number to copy · "app should show KAMLA DEVI"
+  P-->>U: QR · UPI ID and number · "app should show KAMLA DEVI"
   U->>A: Scan from another phone, check the name, enter PIN
   A->>H: ₹3,000
   U->>P: "Haan, bhej diya" (or "cash diya")
   P->>P: Saved as paid, by UPI or cash
   Note over P,A: Never touches money, PINs or OTPs
+  end
 ```
 
 - **QR first:** scan it from another phone, or copy the UPI ID or number.
@@ -163,7 +165,7 @@ The warning is always in the same order: **what's true** → **what to do** → 
 ## 🧱 Architecture
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','primaryColor':'#FFFFFF','primaryTextColor':'#17140F','primaryBorderColor':'#17140F','lineColor':'#5E574B','edgeLabelBackground':'#FBF5EA'}}}%%
+%%{init: {'theme':'base','themeVariables':{'fontFamily':'Mukta, Segoe UI, sans-serif','primaryColor':'#FFFFFF','primaryTextColor':'#17140F','primaryBorderColor':'#17140F','lineColor':'#E8620F','edgeLabelBackground':'#FBF5EA'}}}%%
 flowchart LR
   MIC["📱 Mic recorder<br/><sub>browser · 16 kHz WAV</sub>"] --> V["🐳 /api/stt · /api/tts<br/><sub>voice proxy, keys stay on the server</sub>"]
   V <--> G["Gnani Vachana<br/><sub>optional</sub>"]:::ext
@@ -172,7 +174,7 @@ flowchart LR
   T <--> L[("data/ledger.json")]:::save
   T -.->|only if the rules miss| M["Gemini<br/><sub>optional</sub>"]:::ext
 
-  classDef brain fill:#17140F,stroke:#17140F,color:#FBF5EA
+  classDef brain fill:#17140F,stroke:#E8620F,stroke-width:2px,color:#FBF5EA
   classDef save fill:#D8F26B,stroke:#17140F,color:#17140F
   classDef ext fill:#FBF5EA,stroke:#E8620F,color:#17140F,stroke-dasharray:4 3
   classDef soft fill:#DDF0E6,stroke:#0F6B4C,color:#0F6B4C
