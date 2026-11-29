@@ -30,7 +30,7 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     return { transcript: data.transcript, engine: "gnani" };
   }
 
-  function browserListen({ onListening }) {
+  function browserListen({ onListening, registerStop }) {
     return new Promise((resolve, reject) => {
       if (!BrowserSR) return reject(new Error("Voice input needs Chrome or Edge"));
       const rec = new BrowserSR();
@@ -41,6 +41,7 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
       rec.onerror = (e) => reject(new Error(e.error === "no-speech" ? "Kuch sunai nahi diya" : `Mic error: ${e.error}`));
       rec.onend = () => (heard ? resolve({ transcript: heard.trim(), engine: "browser" }) : reject(new Error("Kuch sunai nahi diya")));
       rec.start();
+      registerStop?.(() => rec.stop()); // the big "Bas" button ends listening here too
       onListening();
     });
   }
@@ -73,13 +74,27 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     return URL.createObjectURL(await r.blob());
   }
 
+  // A tap or new request stops the current reply; speakId lets an old reply notice it was cut off.
+  let speakId = 0;
+  let audio = null;
+  let endPlay = null;
+  function stopSpeaking() {
+    speakId++;
+    audio?.pause();
+    endPlay?.();
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+  }
+
   const play = (url) => new Promise((resolve) => {
-    const audio = new Audio(url);
-    audio.onended = audio.onerror = () => { URL.revokeObjectURL(url); resolve(); };
-    audio.play().catch(resolve);
+    audio = new Audio(url);
+    endPlay = () => { URL.revokeObjectURL(url); audio = null; endPlay = null; resolve(); };
+    audio.onended = audio.onerror = endPlay;
+    audio.play().catch(endPlay);
   });
 
   async function speak(text, { slow = false } = {}) {
+    stopSpeaking();
+    const id = speakId;
     if (gnaniOn) {
       try {
         // Play the first sentence while the next one is generated: long replies start as fast as short ones.
@@ -88,8 +103,10 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
         let next = fetchAudio(sentences[0], slow);
         for (let i = 0; i < sentences.length; i++) {
           const url = await next;
+          if (id !== speakId) return URL.revokeObjectURL(url);
           next = i + 1 < sentences.length ? fetchAudio(sentences[i + 1], slow) : null;
           await play(url);
+          if (id !== speakId) return;
         }
         return;
       } catch (err) {
@@ -108,5 +125,5 @@ export function createVoice({ useGnani, lang = "hi-IN", onStatus = () => {} }) {
     });
   }
 
-  return { listen, speak, get engine() { return gnaniOn ? "gnani" : "browser"; } };
+  return { listen, speak, stopSpeaking, get engine() { return gnaniOn ? "gnani" : "browser"; } };
 }
