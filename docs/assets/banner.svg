@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="t d">
+  <title id="t">PaisaSaathi</title>
+  <desc id="d">A voice-first pension money companion for older Indians. Say it, hear it back, then it is saved.</desc>
+  <style>
+    .serif { font-family: Fraunces, Georgia, 'Times New Roman', serif; }
+    .sans { font-family: Mukta, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; }
+  </style>
+  <rect x="1" y="1" width="1278" height="418" rx="36" fill="#FBF5EA" stroke="#E8DFCF" stroke-width="2"/>
+
+  <!-- left: name and promise -->
+  <text x="72" y="104" class="sans" font-size="20" font-weight="700" letter-spacing="3" fill="#E8620F">VOICE-FIRST PENSION COMPANION</text>
+  <text x="68" y="192" class="serif" font-size="88" font-weight="500" fill="#17140F">PaisaSaathi</text>
+  <text x="72" y="246" class="sans" font-size="30" fill="#5E574B">Say it. Hear it back. Then it’s saved.</text>
+
+  <g class="sans" font-size="21" font-weight="600">
+    <rect x="72" y="296" width="168" height="48" rx="24" fill="#FFFFFF" stroke="#17140F" stroke-width="2.5"/>
+    <text x="156" y="327" text-anchor="middle" fill="#17140F">10 languages</text>
+    <rect x="254" y="296" width="190" height="48" rx="24" fill="#FFFFFF" stroke="#17140F" stroke-width="2.5"/>
+    <text x="349" y="327" text-anchor="middle" fill="#17140F">No keys needed</text>
+    <rect x="458" y="296" width="200" height="48" rx="24" fill="#0F6B4C"/>
+    <text x="558" y="327" text-anchor="middle" fill="#FFFFFF">Scam check first</text>
+  </g>
+
+  <!-- right: the app's balance tile and read-back -->
+  <rect x="760" y="56" width="448" height="164" rx="30" fill="#D8F26B"/>
+  <text x="796" y="100" class="sans" font-size="22" font-weight="500" fill="#17140F">Bacha hai</text>
+  <text x="792" y="174" class="sans" font-size="68" font-weight="800" fill="#17140F">₹25,000</text>
+  <text x="796" y="204" class="sans" font-size="19" font-weight="500" fill="#17140F">Roz ₹833 tak · agli pension Dec 29</text>
+
+  <rect x="760" y="236" width="330" height="128" rx="28" fill="#DDF0E6"/>
+  <text x="792" y="276" class="sans" font-size="22" font-weight="700" fill="#0F6B4C">Likh doon?</text>
+  <text x="792" y="316" class="sans" font-size="26" font-weight="600" fill="#17140F">₹60 doodhwale</text>
+  <text x="792" y="346" class="sans" font-size="26" font-weight="600" fill="#17140F">ko diye</text>
+
+  <!-- marigold mic button -->
+  <circle cx="1150" cy="300" r="64" fill="#FBF5EA"/>
+  <circle cx="1150" cy="300" r="56" fill="#E8620F"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round">
+    <rect x="1138" y="268" width="24" height="40" rx="12" fill="#FFFFFF" stroke="none"/>
+    <path d="M1126 298 a24 24 0 0 0 48 0"/>
+    <path d="M1150 322 v12"/>
+  </g>
+</svg>
