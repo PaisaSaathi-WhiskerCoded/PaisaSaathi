@@ -41,6 +41,13 @@ function renderCard(card) {
     body.append(el("ul", {}, ...lines.map((t) => el("li", { textContent: t }))));
   }
   if (card.type === "balance") body.append(el("div", { textContent: `Roz kharch kar sakte hain: ${rs(card.perDay)}` }));
+  if (card.type === "batch") body.append(el("ul", {}, ...card.items.map((i) => el("li", { textContent: i.text }))));
+  if (card.type === "share") {
+    body.append(
+      el("pre", { className: "share", textContent: card.text }),
+      el("div", { className: "actions" }, el("a", { href: card.link, target: "_blank", rel: "noopener", className: "btn primary", textContent: "WhatsApp par bhejiye" })),
+    );
+  }
   if (card.type === "pay") {
     body.append(
       el("img", { src: card.qr, alt: `UPI QR code: ${card.name}, ${rs(card.amount)}`, width: 240, height: 240 }),
@@ -64,6 +71,11 @@ function renderSummary(s) {
   $("sPension").textContent = rs(s.pension);
   $("sBalance").textContent = rs(s.balance);
   $("sPerDay").textContent = rs(s.safePerDay);
+  const j = s.jeevanPramaan;
+  $("jeevan").hidden = !j?.show;
+  if (j?.show) $("jeevanText").textContent = j.daysLeft === 0
+    ? "Aaj Jeevan Pramaan ka aakhri din hai. Jama nahi kiya to pension ruk sakti hai."
+    : `Jeevan Pramaan ${j.daysLeft} din mein (30 Nov tak) jama karna hai, warna pension ruk sakti hai.`;
   $("dues").replaceChildren(...(s.dues.length
     ? s.dues.map((d) => el("li", {}, el("span", { textContent: d.name }), el("b", { textContent: rs(d.due) })))
     : [el("li", { textContent: 'Boliye: "Doodhwale ko 60 roz dete hain"' })]));
@@ -77,17 +89,18 @@ function renderHelpers(helpers) {
   $("helpers").replaceChildren(...helpers.map((h) => {
     const rate = el("input", { type: "number", min: 1, value: h.rate ?? "", placeholder: "Rate ₹", ariaLabel: `${h.name} rate` });
     const type = el("select", { ariaLabel: `${h.name} rate type` },
-      el("option", { value: "daily", textContent: "roz", selected: h.rateType === "daily" }),
-      el("option", { value: "monthly", textContent: "mahina", selected: h.rateType !== "daily" }));
+      el("option", { value: "daily", textContent: "roz", selected: (h.rateType || (h.role === "milkman" ? "daily" : "monthly")) === "daily" }),
+      el("option", { value: "monthly", textContent: "mahina", selected: (h.rateType || (h.role === "milkman" ? "daily" : "monthly")) === "monthly" }));
+    const nick = el("input", { className: "upi", value: h.nickname || "", placeholder: "Naam (jaise Kamla)", ariaLabel: `${h.name} naam` });
     const upi = el("input", { className: "upi", value: h.upiId, placeholder: "UPI ID (naam@okaxis)", ariaLabel: `${h.name} UPI ID` });
     const save = el("button", { type: "button", textContent: "Save" });
     save.onclick = async () => {
-      const r = await fetch(`/api/helpers/${h.role}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rate: rate.value, rateType: type.value, upiId: upi.value.trim() }) });
+      const r = await fetch(`/api/helpers/${h.role}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rate: rate.value, rateType: type.value, upiId: upi.value.trim(), nickname: nick.value.trim() }) });
       const data = await r.json();
       $("status").textContent = r.ok ? `${h.name}: saved` : data.error;
       if (r.ok) renderSummary(data);
     };
-    return el("div", { className: "helper" }, el("div", { className: "name", textContent: h.name }), rate, type, upi, save);
+    return el("div", { className: "helper" }, el("div", { className: "name", textContent: h.name }), rate, type, nick, upi, save);
   }));
 }
 
@@ -141,6 +154,10 @@ $("typeForm").addEventListener("submit", (e) => {
   const text = $("typeInput").value.trim();
   if (text) { $("typeInput").value = ""; send(text); }
 });
+
+$("jeevanDone").addEventListener("click", () => send("Jeevan Pramaan jama kar diya"));
+$("jeevanHow").addEventListener("click", () => send("Jeevan Pramaan kaise karein"));
+$("shareBtn").addEventListener("click", () => send("Bete ko hisaab bhej do"));
 
 renderSummary(await fetch("/api/summary").then((r) => r.json()).catch(() => null));
 setState("idle");

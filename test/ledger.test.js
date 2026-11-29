@@ -59,3 +59,13 @@ test("save and load round-trip; a damaged file is kept, not overwritten", () => 
   assert.equal(load(file).profile.pension, null);
   assert.ok(fs.readdirSync(dir).some((f) => f.startsWith("ledger.json.broken-")));
 });
+
+test("jeevan pramaan banner: shown 1 Oct - 30 Nov until done", async () => {
+  const { jeevanPramaan } = await import("../src/ledger.js");
+  const l = emptyLedger();
+  assert.deepEqual(jeevanPramaan(l, new Date(2026, 10, 29)), { show: true, done: false, daysLeft: 1 });
+  assert.equal(jeevanPramaan(l, new Date(2026, 9, 1)).show, true);
+  assert.equal(jeevanPramaan(l, new Date(2026, 11, 1)).show, false);
+  apply(l, { intent: "jeevan_done" }, new Date(2026, 10, 20));
+  assert.equal(jeevanPramaan(l, new Date(2026, 10, 29)).show, false);
+});

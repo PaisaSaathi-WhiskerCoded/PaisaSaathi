@@ -1,12 +1,12 @@
 // The money: one JSON file, and all maths in plain code (never the AI model).
 import fs from "node:fs";
 import path from "node:path";
-import { ROLES } from "./hinglish.js";
+import { ROLES, skeleton } from "./hinglish.js";
 
 export function emptyLedger() {
   return {
-    profile: { pension: null, pensionReceivedAt: null },
-    helpers: Object.entries(ROLES).map(([role, r]) => ({ role, name: r.name, rateType: null, rate: null, upiId: "" })),
+    profile: { pension: null, pensionReceivedAt: null, jeevanPramaanYear: null },
+    helpers: Object.entries(ROLES).map(([role, r]) => ({ role, name: r.name, nickname: "", rateType: null, rate: null, upiId: "" })),
     helperEvents: [],
     entries: [],
     lastOps: [],
@@ -36,6 +36,9 @@ const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const monthStart = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const daysInMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 export const helper = (ledger, role) => ledger.helpers.find((h) => h.role === role);
+// "Kamla (Kaamwali bai)" once a name is set.
+export const label = (h) => (h.nickname ? `${h.nickname} (${h.name})` : h.name);
+export const aliases = (ledger) => Object.fromEntries(ledger.helpers.filter((h) => h.nickname).map((h) => [skeleton(h.nickname), h.role]));
 
 // --- Writes (each one can be undone with "pichla hatao") ---
 export function apply(ledger, action, now = new Date()) {
@@ -45,12 +48,18 @@ export function apply(ledger, action, now = new Date()) {
       ledger.lastOps.push({ kind: "profile", before: { ...ledger.profile } });
       ledger.profile = { ...ledger.profile, pension: action.amount, pensionReceivedAt: ts };
       break;
-    case "set_rate": {
+    case "set_rate":
+    case "set_name": {
       const h = helper(ledger, action.role);
       ledger.lastOps.push({ kind: "helper", role: h.role, before: { ...h } });
-      Object.assign(h, { rateType: action.rateType, rate: action.amount });
+      if (action.intent === "set_rate") Object.assign(h, { rateType: action.rateType, rate: action.amount });
+      else h.nickname = action.name[0].toUpperCase() + action.name.slice(1);
       break;
     }
+    case "jeevan_done":
+      ledger.lastOps.push({ kind: "profile", before: { ...ledger.profile } });
+      ledger.profile = { ...ledger.profile, jeevanPramaanYear: now.getFullYear() };
+      break;
     case "helper_absent":
     case "helper_advance": {
       const date = action.yesterday ? new Date(now.getTime() - 86400000) : now;
@@ -119,8 +128,16 @@ export function dues(ledger, role, now = new Date()) {
   const gross = h.rateType === "daily"
     ? Math.max(0, days - absent) * h.rate
     : Math.round(h.rate - (h.rate / days) * absent);
-  return { role, name: h.name, rate: h.rate, rateType: h.rateType, days, absent, advance, paid, gross,
+  return { role, name: label(h), rate: h.rate, rateType: h.rateType, days, absent, advance, paid, gross,
     due: Math.max(0, gross - advance - paid) };
+}
+
+// Life certificate window: 1 Oct (age 80+) to 30 Nov (everyone). Pension can stop if it's missed.
+export function jeevanPramaan(ledger, now = new Date()) {
+  const deadline = new Date(now.getFullYear(), 10, 30);
+  const inWindow = now >= new Date(now.getFullYear(), 9, 1) && dayStart(now) <= deadline;
+  const done = ledger.profile.jeevanPramaanYear === now.getFullYear();
+  return { show: inWindow && !done, done, daysLeft: Math.round((deadline - dayStart(now)) / 86400000) };
 }
 
 export function summary(ledger, now = new Date()) {
@@ -134,6 +151,7 @@ export function summary(ledger, now = new Date()) {
   const safePerDay = balance == null ? null : Math.max(0, Math.floor((balance - owed) / daysLeft));
   return {
     pension, balance, spent: spentNow, owed, safePerDay, daysLeft, nextPension: next.toISOString(),
+    jeevanPramaan: jeevanPramaan(ledger, now),
     dues: allDues,
     helpers: ledger.helpers,
     recent: ledger.entries.slice(-10).reverse(),

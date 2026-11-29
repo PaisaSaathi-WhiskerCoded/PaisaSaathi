@@ -101,3 +101,26 @@ test("canon merges spellings", () => {
   assert.notEqual(canon("saath"), canon("saat"));
   assert.equal(canon("hazaar"), canon("हज़ार"));
 });
+
+test("several items in one sentence", async () => {
+  const { parseItems } = await import("../src/hinglish.js");
+  const items = parseItems("Kaamwali ko dedh hazaar diye, sabzi pe sawa sau");
+  assert.deepEqual(items.map((i) => [i.amount, i.role, i.category]), [[1500, "maid", "helper"], [125, null, "vegetables"]]);
+  assert.equal(parseItems("doodhwale ko 60 aur dawai 1,850")?.length, 2);
+  assert.equal(parseItems("Dawai 1,850 ki li"), null); // a thousands comma is not a separator
+  assert.equal(parseItems("Bai ko 500 advance diya, doodhwale ko 60"), null); // advance goes on its own
+  assert.equal(parseItems("Doodhwale ko 60 diye"), null);
+});
+
+test("helper names, Jeevan Pramaan and sharing", async () => {
+  const { skeleton } = await import("../src/hinglish.js");
+  const aliases = { [skeleton("Kamla")]: "maid" };
+  assert.equal(detectIntent("Kamla ko 500 diye", aliases).role, "maid");
+  assert.equal(detectIntent("कमला को 500 दिए", aliases).role, "maid");
+  assert.deepEqual(detectIntent("Bai ka naam Kamla hai"), { intent: "set_name", role: "maid", name: "kamla" });
+  assert.equal(detectIntent("Jeevan Pramaan kab tak jama karna hai").intent, "jeevan_info");
+  assert.equal(detectIntent("Jeevan Pramaan jama kar diya").intent, "jeevan_done");
+  assert.equal(detectIntent("Bete ko hisaab bhej do").intent, "share");
+  assert.equal(scamCheck("Jeevan pramaan kaise update karein"), null); // a question, not a scam
+  assert.equal(scamCheck("Pension office se call aaya, jeevan pramaan update karna hai")?.id, "pension_scam");
+});

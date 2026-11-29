@@ -149,8 +149,14 @@ const CATEGORIES = {
   travel: any("auto", "rickshaw", "bus", "taxi", "train", "ticket"),
 };
 
-export function findRole(text) {
+// "kamala" (from कमला) and "kamla" compare equal once the written-out schwa is dropped.
+export const skeleton = (word) => canon(word).replace(/([b-df-hj-np-tv-z])a(?=[b-df-hj-np-tv-z])/g, "$1");
+
+// aliases: { skeleton("Kamla"): "maid" }, from helper names the user has set.
+export function findRole(text, aliases = {}) {
   const c = canon(text);
+  const named = c.split(" ").map(skeleton).find((w) => aliases[w]);
+  if (named) return aliases[named];
   return Object.keys(ROLES).find((r) => ROLES[r].match.test(c)) || null;
 }
 
@@ -177,12 +183,16 @@ const RX = {
   spendQuery: any("kitna gaya", "kitna kharch", "kharcha kitna", "kitna laga", "kitne gaye"),
   dues: any("kitna bana", "kitna banta", "kitna dena", "kitna hua", "hisab", "hisaab", "baki", "baaki", "dena hai"),
   help: any("madad", "help", "kya kar sakte", "kaise"),
+  jeevan: any("jivan praman", "jeevan pramaan", "jivan pramaan", "life certificate", "jivan parman"),
+  done: any("jama kar diya", "jama ho gaya", "ho gaya", "kar diya", "de diya", "submit", "jama kiya"),
+  family: any("bete ko", "beti ko", "bachon ko", "bachchon ko", "family", "parivar", "ghar valon", "whatsapp"),
+  tell: any("bhej", "bata", "share", "dikha"),
 };
 export const is = (name, text) => RX[name].test(canon(text));
 
 // Rules-first intent detection. Returns null when unsure (then Gemini may try).
-export function detectIntent(text) {
-  const role = findRole(text);
+export function detectIntent(text, aliases = {}) {
+  const role = findRole(text, aliases);
   const amounts = parseAmounts(text);
   const amount = amounts[0] ?? null;
   const t = (n) => is(n, text);
@@ -190,6 +200,11 @@ export function detectIntent(text) {
   if (t("undo")) return { intent: "undo" };
   if (t("repeat")) return { intent: "repeat" };
   if (t("slower")) return { intent: "slower" };
+  if (t("jeevan")) return { intent: t("done") ? "jeevan_done" : "jeevan_info" };
+  if (t("family") && t("tell") && !amount) return { intent: "share" };
+  // "Bai ka naam Kamla hai": the word after "naam" is the helper's name.
+  const named = role && canon(text).match(/\bnam\s+(?:hai\s+)?([a-z]+)/);
+  if (named && !["hai", "ka", "ki", "kya"].includes(named[1])) return { intent: "set_name", role, name: named[1] };
   if (t("pension") && !t("balance")) return { intent: "set_pension", amount };
   if (role && t("advance")) return { intent: "helper_advance", role, amount };
   if (role && t("absent")) return { intent: "helper_absent", role, days: parseDays(text) || 1, yesterday: /\bkal\b/.test(canon(text)) };
@@ -204,6 +219,21 @@ export function detectIntent(text) {
   if (amount && (t("spent") || role)) return { intent: "log_expense", role, amount, category: role ? "helper" : findCategory(text) };
   if (t("help")) return { intent: "help" };
   return null;
+}
+
+// "Kaamwali ko dedh hazaar, sabzi pe sawa sau" -> two expenses. Null unless 2+ parts each have an amount.
+export function parseItems(text, aliases = {}) {
+  const parts = String(text).replace(/(\d),(?=\d)/g, "$1") // "1,850" is one number
+    .split(/[,;।]|\s(?:aur|and|phir|fir|और)\s/i).map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const items = parts.map((p) => {
+    const amount = parseAmounts(p)[0];
+    const other = detectIntent(p, aliases);
+    if (!amount || (other && other.intent !== "log_expense")) return null; // advances, days off etc. go one at a time
+    const role = findRole(p, aliases);
+    return { intent: "log_expense", amount, role, category: role ? "helper" : findCategory(p), text: p };
+  });
+  return items.length >= 2 && items.every(Boolean) ? items : null;
 }
 
 // --- Scam guard: combinations of words, not single words ---
@@ -227,7 +257,9 @@ const SCAM = [
     test: (c) => any("bijli", "light").test(c) && any("kat", "cut", "disconnect").test(c) && any("sms", "message", "number", "call", "officer").test(c),
     say: "Bijli company aise SMS ya call se line nahi kaatti. Sirf official app ya bill se check kijiye." },
   { id: "pension_scam", level: "warn",
-    test: (c) => any("pension", "jivan praman", "jeevan pramaan", "life certificate").test(c) && any("band ho", "ruk", "link", "update kar", "call aaya", "phone aaya").test(c),
+    // Needs a sign that someone contacted them, so "jeevan pramaan kaise update karein" is a question, not a scam.
+    test: (c) => any("pension", "jivan praman", "jeevan pramaan", "life certificate").test(c)
+      && any("link pe", "link par", "link bheja", "link aaya", "call aaya", "phone aaya", "sms aaya", "message aaya", "bola", "keh raha", "kaha").test(c),
     say: "Pension office phone karke update nahi karata. Jeevan Pramaan sirf jeevanpramaan.gov.in, bank ya CSC se hota hai." },
   { id: "relative_emergency", level: "warn",
     test: (c) => any("accident", "hospital", "jail", "bail", "thana").test(c) && any("paise bhej", "paise chahiye", "turant", "abhi bhej", "naya number").test(c),

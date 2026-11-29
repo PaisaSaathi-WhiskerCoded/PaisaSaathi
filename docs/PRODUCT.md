@@ -30,6 +30,10 @@ Two more things make it worse:
 | "Doodhwale ka hisaab karke bhej do" | Works out the amount, asks before paying, shows a UPI QR code. The PIN is entered only in their own UPI app. |
 | "Kitna bacha?" | Balance, spend per day until the next pension, helpers' dues |
 | "Police ne kaha paise bhejo warna arrest" | Stops everything: "Police video call par arrest nahi karti", call family, helpline 1930 |
+| "Kaamwali ko dedh hazaar diye, sabzi pe sawa sau" | Several items in one sentence: one read-back with the total, one "haan" |
+| "Bai ka naam Kamla hai" | Remembers helpers' names: "Kamla ko 500 advance diya" then just works |
+| (October–November) | Jeevan Pramaan banner and voice help: deadline, where to do it safely, "Ho gaya" to mark it done |
+| "Bete ko hisaab bhej do" | The month's summary as plain text, with a WhatsApp share button for family |
 | "pichla hatao", "phir se bolo", "dheere bolo" | Undo, repeat, say it slower |
 
 Works in Hindi, English and Hinglish, including Devanagari transcripts and Indian number words (saath, sattar, dedh sau, dhai hazaar, sawa, paune, lakh).
@@ -62,11 +66,9 @@ All money maths runs in our own code. An AI model never calculates a rupee.
 
 ## Next (finale roadmap)
 
-- Several entries in one sentence
-- Helpers' own names ("Kamla")
-- WhatsApp summary to family
-- Reminders: life certificate, bills, medicine refills
-- Family view-only alerts
+- Reminders for bills and medicine refills
+- Family view-only alerts, including on scam warnings
+- "7 ya 60?" check for each item in a several-items sentence
 - A WhatsApp voice-note or phone-call channel
 - Offline queueing
 - More languages, including Odia through a provider that supports it

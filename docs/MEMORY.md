@@ -20,7 +20,10 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 | Scam guard runs first, every turn | A warning must override anything pending |
 | Single user, one JSON file (`data/ledger.json`), atomic write | No native build step that could fail `docker compose up`; a damaged file is kept, not overwritten |
 | Never ask for PIN/OTP, never move money | UPI payment links hand off to the user's own UPI app |
-| Helpers are fixed roles (milkman, maid, newspaper, dhobi, cook) | Simplest working version; custom names are on the roadmap |
+| Helpers are fixed roles (milkman, maid, newspaper, dhobi, cook), each with an optional name | A name ("Kamla") is matched by `skeleton()`, so कमला / Kamala / Kamla compare equal |
+| A complete new request replaces an open question | Found in browser testing: an amount in a new sentence was taken as a correction to a pending pension |
+| Pension-scam warning needs a contact sign ("call aaya", "link bheja", "bola") | So "Jeevan Pramaan kaise update karein?" is answered, not flagged |
+| WhatsApp summary is a `wa.me` share link with plain text | No API or account needed; the user chooses who gets it |
 | `gemini-flash-lite-latest`, 4 s timeout | `gemini-flash-latest` was overloaded (503) on 29 Nov; lite understood both test sentences in 1.2–2.1 s |
 | Gnani `prisma-v3.0` with `hi-IN,en-IN` | Handles Hinglish; Gnani does **not** support Odia |
 | Browser records WAV itself | Gnani doesn't accept WebM (Chrome's default) |
@@ -42,7 +45,8 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 
 ## Known limits
 
-- One sentence saves one entry ("dedh hazaar, sabzi pe sawa sau" saves only the first)
+- Several-items sentences skip the "7 ya 60?" check for each item (still read back before saving); advances and days off go one at a time
+- Jeevan Pramaan window is 1 Oct to 30 Nov for everyone; age (80+ starts 1 Oct) isn't asked
 - Safe-to-spend treats today's helper dues as the month's remaining bills
 - Browser speech recognition needs Chrome/Edge and an internet connection
 - Not yet tested on a real phone microphone in a noisy home
