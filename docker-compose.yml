@@ -1,0 +1,23 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      # All optional. Empty by default so the app starts with no .env file and no keys.
+      GNANI_API_KEY: ${GNANI_API_KEY:-}
+      GNANI_BASE_URL: ${GNANI_BASE_URL:-https://api.vachana.ai}
+      GNANI_STT_MODEL: ${GNANI_STT_MODEL:-prisma-v3.0}
+      GNANI_STT_LANGUAGE: ${GNANI_STT_LANGUAGE:-hi-IN,en-IN}
+      GNANI_TTS_MODEL: ${GNANI_TTS_MODEL:-timbre-v2.5}
+      GNANI_TTS_VOICE: ${GNANI_TTS_VOICE:-Nalini}
+      GNANI_TTS_LANGUAGE: ${GNANI_TTS_LANGUAGE:-hi-IN}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+    volumes:
+      - paisa-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  paisa-data:

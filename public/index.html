@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PaisaSaathi</title>
+  <style>
+    :root { --bg: #fffaf2; --ink: #1d1b16; --muted: #5f584b; --accent: #0b6e4f; --accent-bg: #e7f2ec; --stop: #b3261e; --stop-bg: #fdecea; --card: #ffffff; --line: #e8e1d3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif; background: var(--bg); color: var(--ink); font-size: 20px; line-height: 1.45; }
+    main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+    header { text-align: center; }
+    h1 { font-size: 1.8rem; margin: 4px 0; }
+    h2 { font-size: 1rem; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    .center { text-align: center; }
+    #mic { width: 168px; height: 168px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 1.25rem; cursor: pointer; }
+    #mic.listening { background: var(--stop); animation: pulse 1.2s infinite; }
+    #mic:disabled { opacity: 0.6; cursor: wait; }
+    @keyframes pulse { 50% { transform: scale(1.05); } }
+    @media (prefers-reduced-motion: reduce) { #mic.listening { animation: none; } }
+    #hint { color: var(--muted); font-size: 0.9rem; margin-top: 10px; min-height: 1.4em; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 16px; }
+    .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .badge { display: inline-block; font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); margin-left: 6px; text-transform: none; letter-spacing: 0; }
+    #reply.warning { background: var(--stop-bg); border-color: var(--stop); }
+    .big { font-size: 2.4rem; font-weight: 700; margin: 4px 0; }
+    .actions { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+    .actions button, .btn { min-height: 56px; min-width: 120px; font-size: 1.1rem; border-radius: 12px; border: 2px solid var(--accent); background: var(--card); color: var(--accent); cursor: pointer; padding: 0 16px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .actions button.primary, .btn.primary { background: var(--accent); color: #fff; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .stats b { display: block; font-size: 1.3rem; }
+    .stats span { font-size: 0.8rem; color: var(--muted); }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 1rem; }
+    li:first-child { border-top: none; }
+    form.type { display: flex; gap: 8px; margin-top: 12px; }
+    input, select { font-size: 1rem; padding: 10px; border: 1px solid var(--line); border-radius: 10px; min-height: 48px; width: 100%; }
+    form.type button, .helper button { min-height: 48px; padding: 0 14px; font-size: 1rem; border-radius: 10px; border: none; background: var(--accent); color: #fff; cursor: pointer; }
+    .helper { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .helper .name { grid-column: 1 / -1; font-size: 1rem; font-weight: 600; }
+    .helper .upi { grid-column: 1 / 3; }
+    summary { cursor: pointer; font-size: 1rem; color: var(--muted); min-height: 32px; }
+    #status, .note { margin-top: 12px; font-size: 0.8rem; color: var(--muted); }
+    :focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>PaisaSaathi</h1>
+      <p class="sub">Boliye, likhne ki zaroorat nahi. (Just speak, no typing.)</p>
+    </header>
+
+    <div class="center">
+      <button id="mic" aria-label="Boliye (start speaking)">🎤<br /><span id="micLabel">Boliye</span></button>
+      <div id="hint" aria-live="polite"></div>
+    </div>
+
+    <section class="card" aria-live="polite">
+      <div class="label">Aapne kaha (you said) <span id="engine" class="badge"></span></div>
+      <div id="transcript">Jaise: "Pension aayi 28 hazaar" ya "Doodhwale ko 60 diye"</div>
+    </section>
+
+    <section id="reply" class="card" aria-live="assertive">
+      <div class="label">PaisaSaathi</div>
+      <div id="replyText">Namaste! Mic dabaiye aur boliye.</div>
+      <div id="cardBody"></div>
+      <div id="actions" class="actions"></div>
+    </section>
+
+    <form class="type" id="typeForm" aria-label="Ya likh kar bhejiye (or type)">
+      <input id="typeInput" placeholder="Ya yahan likhiye (or type here)" autocomplete="off" />
+      <button type="submit">Bhejo</button>
+    </form>
+
+    <section class="card">
+      <h2>Is mahine (this month)</h2>
+      <div class="stats">
+        <div><b id="sPension">—</b><span>Pension</span></div>
+        <div><b id="sBalance">—</b><span>Bacha</span></div>
+        <div><b id="sPerDay">—</b><span>Roz kharch</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Helpers ka hisaab</h2>
+      <ul id="dues"></ul>
+      <details id="helperSetup">
+        <summary>Helpers set karein (rate, UPI ID)</summary>
+        <div id="helpers"></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Pichle kharche (recent)</h2>
+      <ul id="recent"></ul>
+    </section>
+
+    <p class="note">Aapki awaaz save nahi hoti. PaisaSaathi kabhi PIN ya OTP nahi maangta. (Your voice is not stored. We never ask for PIN or OTP.)</p>
+    <div id="status"></div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
