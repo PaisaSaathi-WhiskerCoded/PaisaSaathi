@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import { createTurns } from "./src/turn.js";
-import { pickLang } from "./src/i18n.js";
+import { pickLang, speechLang } from "./src/i18n.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -99,7 +99,7 @@ app.post(
 
     const form = new FormData();
     form.append("audio_file", new Blob([req.body], { type: "audio/wav" }), "speech.wav");
-    form.append("language_code", sttLanguages(pickLang(req.query.lang)));
+    form.append("language_code", sttLanguages(speechLang(pickLang(req.query.lang))));
     if (gnani.sttModel !== "prisma-v2.5") {
       form.append("model", gnani.sttModel);
       form.append("format", "transcribe"); // numbers come back as digits ("60") in every language
@@ -149,7 +149,7 @@ app.post("/api/tts", async (req, res) => {
         text,
         voice: gnani.ttsVoice,
         model: gnani.ttsModel,
-        language: `${lang}-IN`,
+        language: `${speechLang(lang)}-IN`,
         speed,
         audio_config: { sample_rate: 22050, container: "wav" },
       }),
@@ -185,6 +185,14 @@ app.get("/api/summary", (_req, res) => res.json(turns.summary()));
 app.post("/api/helpers/:role", (req, res) => {
   try {
     res.json(turns.setHelper(req.params.role, req.body || {}));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post("/api/family", (req, res) => {
+  try {
+    res.json(turns.setFamily(req.body || {}));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

@@ -1,6 +1,6 @@
 # PaisaSaathi architecture
 
-A voice-first money companion for older people in India. One user (prototype), Hindi/Hinglish voice, built around the monthly pension.
+A voice-first money companion for older people in India. One user (prototype), voice in 10 Indian languages plus Hinglish, built around the monthly pension.
 
 ## Where things run
 
@@ -12,21 +12,21 @@ A voice-first money companion for older people in India. One user (prototype), H
 | Voice proxy | Server (`/api/stt`, `/api/tts`) | Forwards audio/text to Gnani; the key never reaches the browser |
 | Turn brain | Server (`/api/turn`) | Understands, checks safety, confirms, calculates, replies |
 | Ledger store | Server (`data/ledger.json`, a Docker volume) | Pension, helpers, entries, helper events |
-| Gnani (Vachana) | Outside, optional | Speech-to-text `prisma-v3.0`, text-to-speech `timbre-v2.5` |
+| Gnani (Vachana) | Outside, optional | Speech-to-text `prisma-v3.0`, text-to-speech `timbre-v3.0` (voice Shivani speaks all 10 languages) |
 | Gemini | Outside, optional | Fallback understanding when the rules aren't confident |
 
 ## One voice turn
 
 1. **Listen**: tap to start and stop; stops itself at 25 s.
-2. **Transcribe**: Gnani, or the browser if there's no key or Gnani fails. Output may be in Devanagari.
+2. **Transcribe**: Gnani (in the chosen language mixed with English, `format=transcribe` so amounts come back as digits), or the browser if there's no key or Gnani fails.
 3. **Understand**:
    - **Normalize**: Devanagari digits and words → rough Latin; Indian number words (saath 60, sattar 70, dedh sau 150, dhai hazaar 2,500, sawa / paune, lakh).
-   - **Rules**: work out what the user wants (intent).
+   - **Rules**: work out what the user wants (intent). Other scripts are matched with word lists in `src/i18n.js` (`NATIVE`).
    - **Gemini**: only if the rules fail and a key is set. Its output must follow a fixed format that the code checks.
-4. **Safety check**: scam guard on every turn, before anything else. It scores word combinations and steps up from a soft warning to a pause to a hard stop.
+4. **Safety check**: scam guard on every turn, before anything else. It looks for word combinations (authority + urgency/secrecy + money, PIN + receive, parcel + police…) in every script, for 12 scam types. The warning says what is true and what to do, then "this can happen to anyone", then a button to call family and the 1930 helpline.
 5. **Confirm**: every write is read back ("₹60 doodhwale ko, likh doon?"). "Haan" saves; "nahi, sattar" corrects in one step; a confusable amount gets "7 ya 60?".
 6. **Calculate and save**: all maths in code (balance, safe-to-spend per day, helper dues).
-7. **Reply**: Hinglish templates filled with the real numbers.
+7. **Reply**: templates in the user's language (`src/i18n.js`) filled with the real numbers; screen labels come from `public/i18n.js`.
 8. **Speak**: the first sentence is spoken first, common phrases are cached, and the card shows before the audio.
 
 Measured latency (29 Nov 2026): speech-to-text ~0.3 s, short spoken reply ~0.65 s, long ~1.4 s, code steps under 10 ms. So a typical turn takes about 1–1.8 s.
@@ -43,16 +43,16 @@ Measured latency (29 Nov 2026): speech-to-text ~0.3 s, short spoken reply ~0.65 
 | `query_balance` | "Kitna bacha?" |
 | `query_spend` | "Doodh pe kitna gaya?" |
 | `query_dues` | "Doodhwale ka kitna bana?" |
-| `pay_helper` | "Doodhwale ka hisaab karke bhej do" → UPI QR |
+| `pay_helper` | "Doodhwale ka hisaab karke bhej do" → UPI QR (scan from another phone), UPI ID / number to copy, bank-name check; "haan" or "cash diya" records it |
 | `confirm` / `deny` / correction | "haan", "nahi", "nahi, sattar" |
 | `undo`, `repeat`, `slower` | "pichla hatao", "phir se bolo", "dheere bolo" |
 
 ## Data (`data/ledger.json`)
 
-- `profile`: `pension`, `pensionDay`, `pensionReceivedAt`
-- `helpers[]`: `id`, `name`, `role`, `rateType` (`daily` or `monthly`), `rate`, `upiId`
-- `helperEvents[]`: `helperId`, `type` (`absent` or `advance`), `date`, `days`, `amount`
-- `entries[]`: `id`, `ts`, `amount`, `payee`, `helperId`, `category`, `method`, `text`
+- `profile`: `pension`, `pensionReceivedAt`, `jeevanPramaanYear`, `familyName`, `familyPhone`
+- `helpers[]`: `role`, `name`, `nickname`, `rateType` (`daily` or `monthly`), `rate`, `upiId`, `upiPhone`, `bankName`
+- `helperEvents[]`: `helperId` (the role), `type` (`absent` or `advance`), `date`, `days`, `amount`
+- `entries[]`: `id`, `ts`, `amount`, `helperId` (the role), `category`, `method` (`upi` or `cash`), `text`
 
 ## Principles
 
@@ -62,4 +62,13 @@ Measured latency (29 Nov 2026): speech-to-text ~0.3 s, short spoken reply ~0.65 
 4. **The safety check runs before everything else, every turn.**
 5. **Every outside service has a fallback:** Gnani → browser voice, Gemini → rules.
 6. **No audio is stored.** Only the text of what was said is kept with each entry.
-7. **Never ask for a PIN or OTP, and never move money.** UPI payment links hand off to the user's own UPI app.
+7. **Never ask for a PIN or OTP, and never move money.** The user pays in their own UPI app.
+8. **Payments follow today's UPI rules.** NPCI OC 76A blocks "open app" links for person-to-person payments, so the QR (from another phone) and the typed UPI ID come first; a QR shared from the gallery is capped at ₹2,000.
+
+## Languages
+
+- Replies: `src/i18n.js`, one block per language (`hi` Devanagari, `hn` Hinglish, `en`, `bn`, `mr`, `ta`, `te`, `kn`, `ml`, `gu`, `pa`). Missing keys fall back to English. The browser loads the same file for helper and category names.
+- Screen labels: `public/i18n.js`. Helper setup labels are only in Hindi, Hinglish and English (set up by family).
+- Speech: Hinglish uses the Hindi speech locale (`hi-IN`).
+- Role names: `roles` is the standalone label; `rolesIn` (only Marathi so far) is the form used inside sentences before ला/चे.
+- An AI reviewer checked the translations against the English source (meaning, आप-style respect, gender-neutral verbs, money words, natural speech, grammar around `{name}`); 79 fixes were applied, each checked to keep its placeholders. Native speakers have not reviewed them yet.

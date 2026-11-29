@@ -124,3 +124,24 @@ test("helper names, Jeevan Pramaan and sharing", async () => {
   assert.equal(scamCheck("Jeevan pramaan kaise update karein"), null); // a question, not a scam
   assert.equal(scamCheck("Pension office se call aaya, jeevan pramaan update karna hai")?.id, "pension_scam");
 });
+
+test("scam guard in other scripts and English, without flagging normal talk", () => {
+  const scams = {
+    "সিবিআই অফিসার ভিডিও কলে বলছে": "digital_arrest",
+    "आपके नाम पर वॉरंट है": "digital_arrest",
+    "உங்கள் பார்சல் போலீஸ் பிடித்தது": "digital_arrest",
+    "কেওয়াইসি না করলে অ্যাকাউন্ট বন্ধ হবে": "kyc",
+    "ఆజ్ రాత్రి కరెంట్ కట్ చేస్తాం అని మెసేజ్": "electricity",
+    "ট্রেডিং গ্রুপে দ্বিগুণ লাভ": "investment",
+    "ભૂલથી 5000 મોકલ્યા છે, પાછા મોકલો": "mistake_refund",
+    "ਤੁਹਾਡੀ ਲਾਟਰੀ ਨਿਕਲੀ ਹੈ": "lottery",
+    "സ്ക്രീൻ ഷെയർ ചെയ്യാൻ പറഞ്ഞു": "remote_app",
+    "Someone sent money by mistake and wants it back": "mistake_refund",
+    "You won a KBC lottery, pay the tax first": "lottery",
+    "Electricity will be cut tonight, call this number": "electricity",
+  };
+  for (const [text, id] of Object.entries(scams)) assert.equal(scamCheck(text)?.id, id, text);
+  for (const ok of ["কারেন্টের বিল 900 দিলাম", "পুলিশ ভাইকে চা খাওয়ালাম", "ভুল করে লিখেছি", "தபால்காரருக்கு பார்சல் வந்தது", "I paid 900 for electricity"]) {
+    assert.equal(scamCheck(ok), null, ok);
+  }
+});

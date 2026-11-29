@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { createTurns } from "../src/turn.js";
 
-const fresh = () => createTurns({ file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "paisa-")), "ledger.json") });
+// Most tests speak Hinglish, so a turn without a language is "hn" here (the app itself defaults to Devanagari Hindi).
+const fresh = () => {
+  const t = createTurns({ file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "paisa-")), "ledger.json") });
+  const turn = t.turn;
+  return { ...t, turn: (text, lang = "hn") => turn(text, lang) };
+};
 
 test("demo: pension, read-back, correction, balance", async () => {
   const t = fresh();
@@ -65,6 +70,22 @@ test("demo: pay asks for a UPI ID, then shows a QR", async () => {
   r = await t.turn("haan"); // payment done
   assert.match(r.say, /Likh diya/);
   assert.throws(() => t.setHelper("maid", { upiId: "not a upi" }));
+});
+
+test("pay: QR card has phone, bank-name check and limit warning; cash also closes it", async () => {
+  const t = fresh();
+  await t.turn("Bai ki salary 3000 mahina");
+  await t.turn("haan");
+  t.setHelper("maid", { upiId: "kamla@okaxis", upiPhone: "+91 98765 43210", bankName: "KAMLA DEVI" });
+  await t.turn("Bai ka hisaab karke bhej do");
+  let r = await t.turn("haan");
+  assert.match(r.card.link, /am=3000\.00&cu=INR&tn=Maid%20/);
+  assert.equal(r.card.upiPhone, "9876543210");
+  assert.equal(r.card.overLimit, true);
+  assert.match(r.say, /"KAMLA DEVI" dikhna chahiye/);
+  r = await t.turn("cash diya");
+  assert.match(r.say, /Likh diya/);
+  assert.throws(() => t.setHelper("maid", { upiPhone: "12345" }));
 });
 
 test("demo: scam warning stops everything, even mid-confirmation", async () => {
@@ -162,10 +183,31 @@ test("multilingual: scam warnings in the user's language", async () => {
   assert.match(r.say, /পুলিশ বা CBI.*1930/s);
   r = await t.turn("ஓடிபி சொல்லுங்கள் என்று கேட்டார்கள்", "ta");
   assert.match(r.say, /OTP.*1930/s);
-  assert.equal((await t.turn("Police wale ne kaha paise bhejo warna arrest", "hi")).say.startsWith("Ruk jaiye"), true);
+  assert.equal((await t.turn("Police wale ne kaha paise bhejo warna arrest", "hn")).say.startsWith("Ruk jaiye"), true);
+  assert.match((await t.turn("पुलिस वाले ने कहा पैसे भेजो वरना अरेस्ट", "hi")).say, /^रुक जाइए।.*घबराइए नहीं.*1930/);
 });
 
-test("unknown language falls back to Hindi", async () => {
+test("unknown language falls back to Devanagari Hindi", async () => {
   const t = fresh();
-  assert.match((await t.turn("Kitna bacha?", "xx")).say, /Pehle pension bataiye/);
+  assert.match((await t.turn("Kitna bacha?", "xx")).say, /पहले पेंशन बताइए/);
+});
+
+test("Devanagari Hindi: spoken Hindi in, Devanagari reply out", async () => {
+  const t = fresh();
+  await t.turn("पेंशन आई 28 हज़ार", "hi");
+  let r = await t.turn("हाँ", "hi");
+  assert.match(r.say, /^लिख दिया।/);
+  r = await t.turn("दूधवाले को 60 दिए", "hi");
+  assert.match(r.say, /₹60 दूधवाले को दिए। लिख दूँ?/);
+  assert.match(r.speak, /60 रुपये/);
+});
+
+test("family contact: saved once, offered on every scam warning", async () => {
+  const t = fresh();
+  assert.equal((await t.turn("Police ne kaha paise bhejo warna arrest")).card.family, null);
+  t.setFamily({ name: "Beta", phone: "098765 43210" });
+  const r = await t.turn("Police ne kaha paise bhejo warna arrest");
+  assert.deepEqual(r.card.family, { name: "Beta", phone: "9876543210" });
+  assert.match(r.say, /Ghabraiye nahi.*1930/);
+  assert.throws(() => t.setFamily({ phone: "555" }));
 });

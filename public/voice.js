@@ -5,7 +5,7 @@ const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export function createVoice({ useGnani, lang = "hi", onStatus = () => {} }) {
   let gnaniOn = useGnani;
-  const locale = () => `${lang}-IN`; // "hi" -> "hi-IN" for the browser's own voice
+  const locale = () => `${lang === "hn" ? "hi" : lang}-IN`; // "hi" -> "hi-IN"; Hinglish is spoken Hindi
   const recorder = new WavRecorder();
 
   // Falls back to the browser for the rest of the session if Gnani fails.

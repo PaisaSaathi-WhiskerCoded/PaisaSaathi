@@ -5,8 +5,8 @@ import { ROLES, skeleton } from "./hinglish.js";
 
 export function emptyLedger() {
   return {
-    profile: { pension: null, pensionReceivedAt: null, jeevanPramaanYear: null },
-    helpers: Object.entries(ROLES).map(([role, r]) => ({ role, name: r.name, nickname: "", rateType: null, rate: null, upiId: "" })),
+    profile: { pension: null, pensionReceivedAt: null, jeevanPramaanYear: null, familyName: "", familyPhone: "" },
+    helpers: Object.entries(ROLES).map(([role, r]) => ({ role, name: r.name, nickname: "", rateType: null, rate: null, upiId: "", upiPhone: "", bankName: "" })),
     helperEvents: [],
     entries: [],
     lastOps: [],
@@ -95,7 +95,8 @@ export function undo(ledger) {
     ledger.helperEvents = ledger.helperEvents.filter((e) => e.id !== op.id);
     ledger.entries = ledger.entries.filter((e) => e.eventId !== op.id);
   }
-  if (op.kind === "profile") ledger.profile = op.before;
+  // Undo restores the pension fields only; the family contact is set separately.
+  if (op.kind === "profile") ledger.profile = { ...op.before, familyName: ledger.profile.familyName, familyPhone: ledger.profile.familyPhone };
   if (op.kind === "helper") Object.assign(helper(ledger, op.role), op.before);
   return op.kind;
 }
@@ -154,6 +155,7 @@ export function summary(ledger, now = new Date()) {
     jeevanPramaan: jeevanPramaan(ledger, now),
     dues: allDues,
     helpers: ledger.helpers,
+    family: { name: ledger.profile.familyName || "", phone: ledger.profile.familyPhone || "" },
     recent: ledger.entries.slice(-10).reverse(),
   };
 }

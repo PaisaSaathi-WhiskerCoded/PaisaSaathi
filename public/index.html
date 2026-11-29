@@ -63,6 +63,13 @@
     .bot li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,0.08); font-size: 18px; }
     .bot li:first-child { border-top: none; }
     .bot img { border-radius: 16px; background: #fff; padding: 8px; align-self: center; }
+    .copyrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border-radius: 16px; padding: 8px 8px 8px 14px; }
+    .copyrow b { font-size: 21px; min-width: 0; overflow-wrap: anywhere; }
+    .copyrow button { min-height: 52px; padding: 0 18px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 18px; flex: none; }
+    .bot .note { font-size: 18px; font-weight: 600; background: #fff; border-left: 6px solid var(--leaf); border-radius: 10px; padding: 10px 12px; }
+    .bot .note.warn { background: var(--rose); border-left-color: var(--rose-ink); color: var(--rose-ink); }
+    .bot .applink { font-size: 17px; color: var(--muted); text-decoration: underline; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+    .btn.wide { grid-column: 1 / -1; }
     .bot pre { white-space: pre-wrap; font: inherit; font-size: 17px; background: #fff; border-radius: 16px; padding: 12px; }
     .actions { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; }
     .actions > .hint, .actions > .again { grid-column: 1 / -1; }

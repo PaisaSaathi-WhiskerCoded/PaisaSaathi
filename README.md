@@ -1,6 +1,6 @@
 # PaisaSaathi
 
-A voice-first money companion for older people in India, built around their monthly pension. Instead of writing household payments in a diary, they just say them, in any of **10 languages**: Hindi/Hinglish, English, Bengali, Marathi, Tamil, Telugu, Kannada, Malayalam, Gujarati and Punjabi. A language picker opens on first visit (🌐 button to change it). Examples in Hinglish:
+A voice-first money companion for older people in India, built around their monthly pension. Instead of writing household payments in a diary, they just say them, in any of **10 languages**: Hindi (Devanagari, or Hinglish in Roman letters), English, Bengali, Marathi, Tamil, Telugu, Kannada, Malayalam, Gujarati and Punjabi. A language picker opens on first visit (🌐 button to change it). Examples in Hinglish:
 
 - "Pension aayi 28 hazaar": sets this month's budget
 - "Doodhwale ko 60 diye": logs a payment, after reading it back ("₹60 doodhwale ko diye. Likh doon?")

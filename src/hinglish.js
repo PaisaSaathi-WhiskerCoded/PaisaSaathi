@@ -178,6 +178,7 @@ const RX = {
   daily: any("roj", "roz", "rozana", "daily", "har din", "din ka", "per day", "a day"),
   monthly: any("mahina", "mahine", "mahine ka", "monthly", "salary", "tankha", "tankhvah", "month"),
   pay: any("bhej", "bhejo", "payment kar", "pay kar", "de do", "chuka do", "hisab karke", "send", "pay the", "pay my"),
+  cash: any("cash", "kesh", "kaish", "nakad", "nagad", "naqad", "haath mein"),
   paidDone: any("bhej diya", "bhej diye", "ho gaya", "kar diya", "de diya", "payment ho"),
   spent: any("diye", "diya", "die", "dia", "de diye", "kharch", "liya", "li", "lie", "bhara", "bhar diya", "paid", "kharida", "chukaya", "laga", "gave", "spent", "bought"),
   balance: any("kitna bacha", "kitne bache", "balance", "bacha hai", "bache hai", "kitna paisa", "kitne paise", "how much left", "how much is left", "how much money", "remaining"),
@@ -239,56 +240,56 @@ export function parseItems(text, aliases = {}) {
 }
 
 // --- Scam guard: combinations of words, not single words ---
+// Each type's warning text lives in i18n.js ("sc_<id>" in Hindi, a group message elsewhere).
 const SCAM = [
   { id: "digital_arrest", level: "stop",
-    test: (c) => /\b(arest|giraftar|digital arest)/.test(c) || (AUTH.test(c) && any("video call", "parcel", "drugs", "money laundering", "case darj", "fir").test(c)),
-    say: "Ruk jaiye. Police ya CBI kabhi video call par arrest nahi karti, aur paise nahi maangti. Call kaat dijiye aur abhi apne bete ya beti ko phone kijiye." },
+    test: (c) => /\b(arest|giraftar|digital arest|warrant|warent)/.test(c) || (AUTH.test(c) && any("video call", "parcel", "courier", "drugs", "money laundering", "case darj", "fir").test(c)) },
   { id: "pin_to_receive", level: "stop",
-    test: (c) => /\bpin\b/.test(c) && any("paise milenge", "paisa milega", "lene", "receive", "aayenge", "refund", "cashback").test(c),
-    say: "Dhyan dijiye. UPI PIN sirf paise bhejne ke liye lagta hai, paise lene ke liye kabhi nahi. Ye dhokha hai." },
+    test: (c) => /\bpin\b/.test(c) && any("paise milenge", "paisa milega", "lene", "receive", "aayenge", "refund", "cashback").test(c) },
   { id: "otp_share", level: "stop",
-    test: (c) => /\b(otp|o t p)\b/.test(c) && any("bata", "share", "maang", "de do", "bhej", "puch").test(c),
-    say: "OTP kisi ko mat bataiye, bank wale ko bhi nahi. Bank kabhi OTP nahi maangta." },
+    test: (c) => /\b(otp|o t p)\b/.test(c) && any("bata", "share", "maang", "de do", "bhej", "puch", "tell", "give", "ask").test(c) },
   { id: "remote_app", level: "stop",
-    test: (c) => any("anydesk", "any desk", "teamviewer", "quick support", "screen share", "screen shair").test(c),
-    say: "Koi app download mat kijiye. Agar kar liya hai to internet band kijiye aur bank ko phone kijiye." },
+    test: (c) => any("anydesk", "any desk", "teamviewer", "quick support", "screen share", "screen shair", "rustdesk").test(c) },
   { id: "kyc", level: "warn",
-    test: (c) => any("kyc", "pan update", "account block", "account band", "khata band").test(c),
-    say: "Bank SMS link se KYC nahi karata. Kisi link par click mat kijiye. Bank ki branch ya bank ki app se hi check kijiye." },
+    test: (c) => any("kyc", "pan update", "account block", "account band", "khata band", "account will be blocked").test(c) },
   { id: "electricity", level: "warn",
-    test: (c) => any("bijli", "light").test(c) && any("kat", "cut", "disconnect").test(c) && any("sms", "message", "number", "call", "officer").test(c),
-    say: "Bijli company aise SMS ya call se line nahi kaatti. Sirf official app ya bill se check kijiye." },
+    test: (c) => any("bijli", "light", "electricity", "power").test(c) && any("kat", "cut", "disconnect").test(c) && any("sms", "message", "number", "call", "officer", "tonight", "aaj raat").test(c) },
   { id: "pension_scam", level: "warn",
     // Needs a sign that someone contacted them, so "jeevan pramaan kaise update karein" is a question, not a scam.
     test: (c) => any("pension", "jivan praman", "jeevan pramaan", "life certificate").test(c)
-      && any("link pe", "link par", "link bheja", "link aaya", "call aaya", "phone aaya", "sms aaya", "message aaya", "bola", "keh raha", "kaha").test(c),
-    say: "Pension office phone karke update nahi karata. Jeevan Pramaan sirf jeevanpramaan.gov.in, bank ya CSC se hota hai." },
+      && any("link pe", "link par", "link bheja", "link aaya", "call aaya", "phone aaya", "sms aaya", "message aaya", "bola", "keh raha", "kaha").test(c) },
   { id: "relative_emergency", level: "warn",
-    test: (c) => any("accident", "hospital", "jail", "bail", "thana").test(c) && any("paise bhej", "paise chahiye", "turant", "abhi bhej", "naya number").test(c),
-    say: "Pehle us rishtedaar ko unke purane number par khud phone kijiye. Jaldi mein paise mat bhejiye." },
+    test: (c) => any("accident", "hospital", "jail", "bail", "thana").test(c) && any("paise bhej", "paise chahiye", "turant", "abhi bhej", "naya number", "new number").test(c) },
   { id: "investment", level: "warn",
-    test: (c) => any("guaranteed", "pakka munafa", "double ho", "trading group", "stock tip", "ipo allotment", "nikalne ke liye fee").test(c),
-    say: "Pakka munafa wali koi bhi scheme dhokha hai. Nikalne ke liye fee maangna scam ki pehchaan hai." },
+    test: (c) => any("guaranteed", "pakka munafa", "double ho", "trading group", "trading app", "stock tip", "ipo allotment", "nikalne ke liye fee", "sure profit", "double your money").test(c) },
   { id: "mistake_refund", level: "warn",
-    test: (c) => any("galti se").test(c) && any("paise", "paisa", "vapas", "wapas").test(c),
-    say: "Wapas mat bhejiye. Unse kahiye ki apne bank se reversal karwa lein." },
+    test: (c) => any("galti se", "by mistake", "wrongly sent", "wrong transfer").test(c) && any("paise", "paisa", "vapas", "wapas", "money", "back", "return").test(c) },
+  { id: "lottery", level: "warn",
+    test: (c) => any("lottery", "kbc", "inaam", "lucky draw", "prize").test(c) && any("fee", "tax", "charge", "bhej", "jeet", "won", "pay").test(c) },
 ];
 const AUTH = any("police", "cbi", "enforcement", "customs", "crime branch", "rbi", "court", "judge", "trai", "income tax", "officer");
 const URGENT = any("abhi", "turant", "jaldi", "varna", "warna", "nahi to", "urgent", "aaj raat");
-const SECRET = any("kisi ko mat", "mat batana", "mat batao", "secret", "akele");
+const SECRET = any("kisi ko mat", "mat batana", "mat batao", "secret", "akele", "dont tell anyone");
 const MONEY = any("paise bhej", "transfer", "bhejna", "upi", "account number", "qr scan");
 
 export function scamCheck(text) {
   const c = canon(text);
   const hit = SCAM.find((s) => s.test(c));
-  if (hit) return { id: hit.id, level: hit.level, say: hit.say };
-  if (AUTH.test(c) && (URGENT.test(c) || SECRET.test(c)) && MONEY.test(c)) {
-    return { id: "pressure", level: "stop", say: "Ruk jaiye. Koi sarkari afsar phone par jaldi paise nahi maangta. Call kaatiye aur apne bete ya beti ko phone kijiye." };
-  }
-  // Other languages: arrest, or police plus an amount, or a request for OTP/PIN.
+  if (hit) return { id: hit.id, level: hit.level };
+  if (AUTH.test(c) && (URGENT.test(c) || SECRET.test(c)) && MONEY.test(c)) return { id: "pressure", level: "stop" };
+
+  // Other scripts: word lists from i18n.js, again in combinations so normal talk passes.
   const n = (k) => hasNative(NATIVE[k], text);
-  if (n("arrest") || (n("police") && /\d/.test(c))) return { id: "digital_arrest", level: "stop", say: SCAM[0].say };
-  if (n("otp")) return { id: "otp_share", level: "stop", say: SCAM[2].say };
-  if (n("pin")) return { id: "pin_to_receive", level: "stop", say: SCAM[1].say };
+  const auth = n("police") || AUTH.test(c);
+  if (n("arrest") || (auth && (/\d/.test(c) || n("videoCall") || n("parcel")))) return { id: "digital_arrest", level: "stop" };
+  if (n("secret") && (auth || /\d/.test(c))) return { id: "pressure", level: "stop" };
+  if (n("otp")) return { id: "otp_share", level: "stop" };
+  if (n("pin")) return { id: "pin_to_receive", level: "stop" };
+  if (n("screenShare")) return { id: "remote_app", level: "stop" };
+  if (n("kyc")) return { id: "kyc", level: "warn" };
+  if (hasNative(CAT_NATIVE.electricity, text) && n("cut")) return { id: "electricity", level: "warn" };
+  if ((n("trading") || n("double")) && n("profit")) return { id: "investment", level: "warn" };
+  if (n("mistake") && (n("pay") || /\d/.test(c))) return { id: "mistake_refund", level: "warn" };
+  if (n("lottery")) return { id: "lottery", level: "warn" };
   return null;
 }

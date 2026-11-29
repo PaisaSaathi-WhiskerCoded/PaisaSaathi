@@ -25,7 +25,15 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 | Pension-scam warning needs a contact sign ("call aaya", "link bheja", "bola") | So "Jeevan Pramaan kaise update karein?" is answered, not flagged |
 | WhatsApp summary is a `wa.me` share link with plain text | No API or account needed; the user chooses who gets it |
 | `gemini-flash-lite-latest`, 4 s timeout | `gemini-flash-latest` was overloaded (503) on 29 Nov; lite understood both test sentences in 1.2–2.1 s |
-| Gnani `prisma-v3.0` with `hi-IN,en-IN` | Handles Hinglish; Gnani does **not** support Odia |
+| Gnani `prisma-v3.0` with `<lang>-IN,en-IN`, `format=transcribe` | Real speech mixes English in; transcribe mode returns amounts as digits in every language. Gnani does **not** support Odia |
+| Gnani `timbre-v3.0`, voice Shivani | One voice speaks all 10 languages (v2.5 voices are Hindi/English only) |
+| Hindi defaults to Devanagari; Hinglish is a separate choice (`hn`) | Payment apps do the same; older Hindi readers read Devanagari, Hinglish suits people who type in Roman letters |
+| Pay card: QR from another phone + UPI ID/number to copy first, "open UPI app" demoted | NPCI OC 76A blocks P2P intent links; gallery QR capped at ₹2,000 for P2P |
+| Bank-registered name check on the pay card | From mid-2025 UPI apps show the bank name; a mismatch is the moment to stop |
+| "cash" closes a payment as paid in cash | 98.5% of domestic workers are paid in cash (YUVA survey) |
+| Scam warning order: fact and action, "not your fault", call family, 1930 | Fraud-awareness research: shame stops people reporting |
+| Scam detection in other scripts uses combinations (police + amount, parcel + police, trading + profit) | Single words like "police" or "electricity" appear in normal expense talk |
+| Family contact (name, phone) stored in the profile; undo leaves it alone | Undo restores pension fields only |
 | Browser records WAV itself | Gnani doesn't accept WebM (Chrome's default) |
 
 ## Measured (29 Nov 2026)
@@ -36,8 +44,9 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 
 ## Layout
 
-- `server.js`: Express server; voice proxy (`/api/stt`, `/api/tts`), `/api/turn`, `/api/summary`, `/api/helpers/:role`
+- `server.js`: Express server; voice proxy (`/api/stt`, `/api/tts`), `/api/turn`, `/api/summary`, `/api/helpers/:role`, `/api/family`, `/shared-i18n.js`
 - `src/hinglish.js`: Devanagari → Latin, Indian numbers, intents, scam guard (pure functions)
+- `src/i18n.js`: replies in each language, word lists for other scripts (`NATIVE`), scam message groups
 - `src/ledger.js`: JSON store and all maths (dues, balance, safe-to-spend, undo)
 - `src/turn.js`: the conversation (pending questions, confirm, replies, UPI QR, Gemini fallback)
 - `public/`: browser screen, mic recorder, voice with fallback
@@ -49,4 +58,7 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 - Jeevan Pramaan window is 1 Oct to 30 Nov for everyone; age (80+ starts 1 Oct) isn't asked
 - Safe-to-spend treats today's helper dues as the month's remaining bills
 - Browser speech recognition needs Chrome/Edge and an internet connection
-- Not yet tested on a real phone microphone in a noisy home
+- Not yet tested on a real phone microphone in a noisy home, or with older users ([USER-TEST.md](USER-TEST.md) is the plan)
+- Translations checked by an AI reviewer, not yet by native speakers. Not covered by that review: `jeevanInfo`, `noUpi`, `needPension`, `help` (all languages) and the Hindi `sc_*` warnings
+- Tamil and other languages join case endings to role names (`பால்காரர்க்கு`), which is understandable but not textbook (`பால்காரருக்கு`); a `rolesIn` form per language would fix it
+- Scam phrases in other scripts are partly from bank awareness pages, partly our own; expect misses

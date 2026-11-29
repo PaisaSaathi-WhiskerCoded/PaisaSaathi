@@ -3,12 +3,20 @@
 import QRCode from "qrcode";
 import { detectIntent, parseAmounts, parseItems, scamCheck, is, ROLES, CONFUSABLE } from "./hinglish.js";
 import { load, save, apply, undo, dues, spent, summary, cycle, helper, aliases, jeevanPramaan } from "./ledger.js";
-import { m, pickLang, roleName, catName, currencyWord, SCAM_GROUP } from "./i18n.js";
+import { m, has, pickLang, roleName, roleIn, catName, currencyWord, SCAM_GROUP } from "./i18n.js";
 
 const WRITES = new Set(["set_pension", "set_rate", "log_expense", "helper_absent", "helper_advance", "set_name", "jeevan_done"]);
 const NEEDS_AMOUNT = new Set(["set_pension", "set_rate", "log_expense", "helper_advance"]);
 const CATEGORIES = ["medicine", "doctor", "vegetables", "grocery", "electricity", "gas", "phone", "travel", "helper", "advance", "other"];
 const UPI_ID = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+
+// "+91 98765 43210" -> "9876543210"; null when not given, throws when it isn't an Indian mobile number.
+function mobile(v) {
+  if (v == null || v === "") return v == null ? null : "";
+  const p = String(v).replace(/[\s-]/g, "").replace(/^(\+91|0)/, "");
+  if (!/^[6-9]\d{9}$/.test(p)) throw new Error("Phone number: 10 digits, e.g. 98765 43210");
+  return p;
+}
 
 const rs = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -20,7 +28,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
   let L = "hi"; // language of the current turn
   const t = (id, p) => m(L, id, p);
   // Spoken name: the helper's own name once set ("Kamla"), otherwise the role in this language.
-  const to = (role) => helper(ledger, role)?.nickname || roleName(L, role);
+  const to = (role) => helper(ledger, role)?.nickname || roleIn(L, role);
 
   const reply = (text, extra = {}) => {
     const say = cap(text);
@@ -38,7 +46,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
       case "log_expense": return a.role ? t("rbPaidHelper", p) : t("rbSpent", { ...p, cat: catName(L, a.category) });
       case "helper_absent": return t("rbAbsent", p);
       case "helper_advance": return t("rbAdvance", p);
-      case "set_name": return t("rbName", { role: roleName(L, a.role), name: cap(a.name) });
+      case "set_name": return t("rbName", { role: roleIn(L, a.role), name: cap(a.name) });
       case "jeevan_done": return t("rbJeevan");
     }
   }
@@ -94,12 +102,19 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     return reply(t(ROLES[role].rateType === "daily" ? "rateDailyQ" : "rateMonthlyQ", { name: to(role) }));
   }
 
+  // NPCI blocks "open UPI app" links for person-to-person payments (OC 76A), so the QR,
+  // scanned from another phone, and the typed UPI ID or number are the main ways to pay.
+  // A QR opened from the gallery on the same phone is capped at ₹2,000.
   async function payCard(role, amount) {
     const h = helper(ledger, role);
-    const name = h.nickname || h.name;
-    const link = `upi://pay?pa=${h.upiId}&pn=${encodeURIComponent(name)}&am=${amount}&cu=INR&tn=${encodeURIComponent("PaisaSaathi")}`;
+    const name = h.nickname || roleName(L, role);
+    const month = new Date().toLocaleString("en-IN", { month: "short", year: "numeric" });
+    const note = `${h.nickname || cap(role)} ${month}`.slice(0, 50);
+    const link = `upi://pay?pa=${h.upiId}&pn=${encodeURIComponent(name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
     pending = { ask: "paid", role, amount };
-    return reply(t("payHow"), { card: { type: "pay", amount, upiId: h.upiId, name, link, qr: await QRCode.toDataURL(link, { margin: 1, width: 240 }) } });
+    const say = [t("payHow", { amt: rs(amount) }), h.bankName && t("payName", { bank: h.bankName })].filter(Boolean).join(" ");
+    return reply(say, { card: { type: "pay", amount, upiId: h.upiId, upiPhone: h.upiPhone || "", bankName: h.bankName || "", name, link,
+      overLimit: amount > 2000, qr: await QRCode.toDataURL(link, { margin: 1, width: 240 }) } });
   }
 
   async function handle(a, text) {
@@ -193,6 +208,7 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     }
     if (p.ask === "paid") {
       if (is("no", text)) { pending = null; return reply(t("paidLater", { name: to(p.role) })); }
+      if (is("cash", text)) return commit({ intent: "log_expense", role: p.role, amount: p.amount, category: "helper", method: "cash", text });
       if (yes) return commit({ intent: "log_expense", role: p.role, amount: p.amount, category: "helper", method: "upi", text });
     }
     if (is("no", text)) { pending = null; return reply(t("dropped")); }
@@ -207,9 +223,11 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     const scam = scamCheck(text);
     if (scam) {
       pending = null;
-      // Hindi keeps the detailed message for each scam type; other languages get one of three plain warnings.
-      const warning = L === "hi" ? scam.say : t(SCAM_GROUP[scam.id] || "scamOther");
-      return reply(`${warning} ${t("helpline")}`, { state: "warning", card: { type: "warning", level: scam.level, id: scam.id } });
+      // Order from fraud-awareness research: what is true and what to do, then "not your fault"
+      // (shame stops people reporting), then the 1930 helpline. Hindi has a message per scam type.
+      const warning = has(L, `sc_${scam.id}`) ? t(`sc_${scam.id}`) : t(SCAM_GROUP[scam.id] || "scamOther");
+      return reply(`${warning} ${t("notYourFault")} ${t("helpline")}`, { state: "warning", card: { type: "warning", level: scam.level, id: scam.id,
+        family: ledger.profile.familyPhone ? { name: ledger.profile.familyName || "", phone: ledger.profile.familyPhone } : null } });
     }
     if (pending) {
       const answered = await resolvePending(text);
@@ -221,24 +239,37 @@ export function createTurns({ file, geminiKey = "", geminiModel = "gemini-flash-
     return handle(intent || { intent: "help" }, text);
   }
 
-  function setHelper(role, { rate, rateType, upiId, nickname }) {
+  function setHelper(role, { rate, rateType, upiId, nickname, upiPhone, bankName }) {
     const h = helper(ledger, role);
     if (!h) throw new Error("Unknown helper");
     if (rate != null && rate !== "" && !(Number(rate) > 0 && Number(rate) <= 1e6)) throw new Error("Rate must be a positive amount");
     if (rateType && !["daily", "monthly"].includes(rateType)) throw new Error("Rate type must be daily or monthly");
     if (upiId && !UPI_ID.test(upiId)) throw new Error("UPI ID looks wrong, e.g. name@okaxis");
     if (nickname && !/^[\p{L}\p{M} ]{2,20}$/u.test(nickname)) throw new Error("Name: 2-20 letters, e.g. Kamla");
+    const phone = mobile(upiPhone);
+    if (bankName && !/^[\p{L}\p{M} .]{2,40}$/u.test(bankName)) throw new Error("Bank name: letters only, as the UPI app shows it");
     Object.assign(h, {
       rate: rate === "" || rate == null ? h.rate : Number(rate),
       rateType: rateType || h.rateType || ROLES[role].rateType,
       upiId: upiId ?? h.upiId,
+      upiPhone: phone ?? h.upiPhone ?? "",
+      bankName: bankName ?? h.bankName ?? "",
       nickname: nickname ?? h.nickname ?? "",
     });
     save(file, ledger);
     return summary(ledger);
   }
 
-  return { turn, summary: () => summary(ledger), setHelper };
+  // The person to ring on a scam warning (set once by family, like the helpers).
+  function setFamily({ name, phone }) {
+    if (name && !/^[\p{L}\p{M} ]{2,20}$/u.test(name)) throw new Error("Name: 2-20 letters, e.g. Beta");
+    const p = mobile(phone);
+    ledger.profile = { ...ledger.profile, familyName: name ?? ledger.profile.familyName ?? "", familyPhone: p ?? ledger.profile.familyPhone ?? "" };
+    save(file, ledger);
+    return summary(ledger);
+  }
+
+  return { turn, summary: () => summary(ledger), setHelper, setFamily };
 }
 
 // The monthly summary a parent can forward to family. Plain text, so it works on any phone.
