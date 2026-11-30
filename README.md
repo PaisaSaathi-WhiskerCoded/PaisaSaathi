@@ -11,17 +11,23 @@
 </p>
 
 <p align="center">
+  <a href="https://paisasaathi.onrender.com"><img src="https://img.shields.io/badge/try%20it%20live-paisasaathi.onrender.com-E8620F?style=for-the-badge&labelColor=17140F" alt="Try it live at paisasaathi.onrender.com" /></a>
+</p>
+
+<p align="center">
+  <a href="https://paisasaathi.onrender.com"><b>Live demo</b></a> ·
   <a href="#-quick-start"><b>Quick start</b></a> ·
   <a href="#-what-they-say"><b>What they say</b></a> ·
   <a href="#-how-one-turn-works"><b>How it works</b></a> ·
   <a href="#-paying-a-helper"><b>Payments</b></a> ·
   <a href="#-scam-guard"><b>Scam guard</b></a> ·
-  <a href="#-docs"><b>Docs</b></a>
+  <a href="#-docs"><b>Docs</b></a> ·
+  <a href="#-team"><b>Team</b></a>
 </p>
 
 ---
 
-Millions of older Indians run the house on a monthly pension and a paper diary: the milkman, the maid, the medicines, the electricity bill. **PaisaSaathi lets them just say it**, in their own language, and keeps the accounts for them.
+India has 14.9 crore people aged 60 or older ([UNFPA, 2023](docs/PRODUCT.md#the-evidence)). Many run the house on a monthly pension and a paper diary: the milkman, the maid, the medicines, the electricity bill. **PaisaSaathi lets them just say it**, in their own language, and keeps the accounts for them.
 
 > 🗣️ *"Doodhwale ko 60 diye"* → 🟢 *"₹60 doodhwale ko diye. Likh doon?"* → *"Haan"* → **saved**.
 
@@ -47,6 +53,18 @@ Nothing is saved until they hear it back and say yes. All the money maths is don
 </table>
 
 ## 🚀 Quick start
+
+### Try it live
+
+**https://paisasaathi.onrender.com** · WhatsApp simulator: **https://paisasaathi.onrender.com/whatsapp**
+
+> [!IMPORTANT]
+> - Use **Chrome or Edge** for the mic; typing works in any browser.
+> - It runs on Render's free plan, so **the first visit after a quiet spell can take up to a minute** to wake up.
+> - The live demo runs **without API keys** (browser voice and built-in rules), so WhatsApp voice notes need a local run with a Gnani key.
+> - It's a single-user prototype: **everyone on the live demo shares one ledger**, and it resets when the service redeploys.
+
+### Run it yourself
 
 ```bash
 docker compose up --build
@@ -245,9 +263,16 @@ Copy `.env.example` to `.env` and fill in any of these. All are optional.
 | [User test kit](docs/USER-TEST.md) | Testing with 5 people aged 60+: four tasks and a pass bar |
 | [Project memory](docs/MEMORY.md) | Decisions made and known limits |
 
+## 👥 Team
+
+**Team Whisker Coded**
+
+- **Roushan Sharma**
+- **Sanskriti Singh**
+
 ---
 
 <p align="center">
-  <sub>Built for <b>India Runs on Voice</b> · Everyday access for all</sub><br />
-  <sub>Their voice, their money, their pace.</sub>
+  <sub>Built by <b>Team Whisker Coded</b> for <b>India Runs on Voice</b> · Everyday access for all</sub><br />
+  <sub>A pension diary they can simply talk to.</sub>
 </p>
