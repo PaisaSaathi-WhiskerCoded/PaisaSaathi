@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import { createTurns } from "./src/turn.js";
-import { pickLang, speechLang } from "./src/i18n.js";
+import { pickLang } from "./src/i18n.js";
+import { createGnani, GnaniError } from "./src/gnani.js";
+import { createWhatsApp } from "./src/whatsapp.js";
+import { hasFfmpeg, toWav16k, toVoiceNote } from "./src/audio.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,31 +20,32 @@ if (fs.existsSync(envFile) && typeof process.loadEnvFile === "function") {
 const PORT = Number(process.env.PORT) || 3000;
 const AI_KEY = process.env.GEMINI_API_KEY || "";
 
-const gnani = {
+const gnani = createGnani({
   apiKey: process.env.GNANI_API_KEY || "",
   baseUrl: (process.env.GNANI_BASE_URL || "https://api.vachana.ai").replace(/\/+$/, ""),
   sttModel: process.env.GNANI_STT_MODEL || "prisma-v3.0",
   // timbre-v3.0 voices speak all 10 languages; the language comes from the user's choice.
   ttsModel: process.env.GNANI_TTS_MODEL || "timbre-v3.0",
   ttsVoice: process.env.GNANI_TTS_VOICE || "Shivani",
-};
-// Hindi and other Indian languages are mixed with English in real speech, so allow both.
-const sttLanguages = (lang) => (lang === "en" ? "en-IN" : `${lang}-IN,en-IN`);
-
-const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // ~30 s of 16 kHz WAV is under 1 MB
-const MAX_TTS_CHARS = 500;
-const UPSTREAM_TIMEOUT_MS = 15000;
-
-// Single user (prototype): one ledger file, kept in the Docker volume at /app/data.
-const turns = createTurns({
-  file: path.join(__dirname, "data", "ledger.json"),
-  geminiKey: AI_KEY,
-  geminiModel: process.env.GEMINI_MODEL || "gemini-flash-lite-latest",
 });
 
-// Replies like "Likh diya." repeat a lot; cache their audio so they play instantly.
-const ttsCache = new Map();
-const TTS_CACHE_MAX = 200;
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // ~30 s of 16 kHz WAV is under 1 MB
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
+
+// Single user (prototype): one ledger file, kept in the Docker volume at /app/data.
+const turns = createTurns({ file: path.join(__dirname, "data", "ledger.json"), geminiKey: AI_KEY, geminiModel: GEMINI_MODEL });
+
+// WhatsApp channel (prototype, simulator only): one ledger per phone number in data/whatsapp.
+// Voice notes need Gnani (speech) and ffmpeg (OGG/Opus <-> WAV); text messages work without either.
+const ffmpegOk = await hasFfmpeg();
+const wa = createWhatsApp({
+  dir: path.join(__dirname, "data", "whatsapp"),
+  geminiKey: AI_KEY,
+  geminiModel: GEMINI_MODEL,
+  stt: gnani.enabled ? async (wav, lang) => (await gnani.stt(wav, lang)).transcript : null,
+  tts: gnani.enabled ? (text, lang) => gnani.tts(text, lang) : null,
+  audio: ffmpegOk ? { toWav16k, toVoiceNote } : null,
+});
 
 const app = express();
 app.use(express.json({ limit: "64kb" }));
@@ -53,119 +57,56 @@ app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     aiKeySet: Boolean(AI_KEY),
-    gnaniKeySet: Boolean(gnani.apiKey),
+    gnaniKeySet: gnani.enabled,
     message: [
-      gnani.apiKey ? "Gnani voice enabled" : "Gnani key not set: using browser voice",
+      gnani.enabled ? "Gnani voice enabled" : "Gnani key not set: using browser voice",
       AI_KEY ? "AI advice enabled" : "AI key not set: using built-in rules",
     ].join(" · "),
   });
 });
 
-// Turn Gnani's error replies into one short, user-safe message.
-// Auth and rate-limit errors come as {"detail": {...}}; others as {"success": false, ...}.
-async function upstreamError(r) {
-  let detail = "";
-  try {
-    const body = await r.json();
-    const d = body.detail ?? body.error ?? body;
-    detail = typeof d === "string" ? d : d.code || d.message || "";
-  } catch {
-    /* non-JSON error body */
-  }
-  const byStatus = {
-    401: "Gnani key is invalid",
-    402: "Gnani credit is used up",
-    403: "Gnani key is not allowed to use this model",
-    429: "Gnani is busy, try again in a moment",
-  };
-  return { status: r.status, error: byStatus[r.status] || `Gnani error ${r.status}`, detail };
-}
-
 function requireGnani(res) {
-  if (gnani.apiKey) return true;
+  if (gnani.enabled) return true;
   res.status(503).json({ error: "Gnani key not set", fallback: "browser" });
   return false;
+}
+
+// Gnani errors to the browser: upstream refusals as 502, timeouts as 504; the browser then uses its own voice.
+function sendGnaniError(res, err) {
+  if (!(err instanceof GnaniError)) throw err;
+  if (err.status === 400) return res.status(400).json({ error: err.error });
+  if (err.status === 504) return res.status(504).json({ error: err.error, detail: err.detail, fallback: "browser" });
+  res.status(502).json({ status: err.status, error: err.error, detail: err.detail, fallback: "browser" });
 }
 
 // Speech to text: the browser sends raw WAV bytes; we forward them as multipart.
 app.post(
   "/api/stt",
   express.raw({ type: ["audio/*", "application/octet-stream"], limit: MAX_AUDIO_BYTES }),
-  async (req, res) => {
+  async (req, res, next) => {
     if (!requireGnani(res)) return;
     if (!Buffer.isBuffer(req.body) || req.body.length < 1000) {
       return res.status(400).json({ error: "No audio received" });
     }
-
-    const form = new FormData();
-    form.append("audio_file", new Blob([req.body], { type: "audio/wav" }), "speech.wav");
-    form.append("language_code", sttLanguages(speechLang(pickLang(req.query.lang))));
-    if (gnani.sttModel !== "prisma-v2.5") {
-      form.append("model", gnani.sttModel);
-      form.append("format", "transcribe"); // numbers come back as digits ("60") in every language
-    }
-
     try {
-      const r = await fetch(`${gnani.baseUrl}/stt/v3`, {
-        method: "POST",
-        headers: { "X-API-Key-ID": gnani.apiKey },
-        body: form,
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      });
-      if (!r.ok) {
-        const e = await upstreamError(r);
-        return res.status(502).json({ ...e, fallback: "browser" });
-      }
-      const data = await r.json();
-      res.json({
-        transcript: (data.transcript || "").trim(),
-        language: data.detected_language_code || null,
-        latencyMs: data.end_to_end_latency ? Math.round(data.end_to_end_latency * 1000) : null,
-        engine: "gnani",
-      });
+      res.json(await gnani.stt(req.body, pickLang(req.query.lang)));
     } catch (err) {
-      res.status(504).json({ error: "Gnani did not respond", detail: err.name, fallback: "browser" });
+      try { sendGnaniError(res, err); } catch (e) { next(e); }
     }
   }
 );
 
 // Text to speech: returns a WAV file the browser can play directly.
-app.post("/api/tts", async (req, res) => {
+app.post("/api/tts", async (req, res, next) => {
   if (!requireGnani(res)) return;
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text) return res.status(400).json({ error: "No text to speak" });
-  if (text.length > MAX_TTS_CHARS) return res.status(400).json({ error: "Text too long to speak" });
-  const lang = pickLang(req.body?.lang);
-  // Slower for "dheere bolo": timbre-v3.0 accepts 0.8/1.0/1.2, timbre-v2.5 accepts 0.85-1.15.
-  const speed = req.body?.slow ? (gnani.ttsModel.startsWith("timbre-v3") ? 0.8 : 0.85) : 1.0;
-  const cacheKey = `${lang}|${speed}|${text}`;
-  if (ttsCache.has(cacheKey)) return res.set("Content-Type", "audio/wav").send(ttsCache.get(cacheKey));
-
   try {
-    const r = await fetch(`${gnani.baseUrl}/api/v1/tts/inference`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-Key-ID": gnani.apiKey },
-      body: JSON.stringify({
-        text,
-        voice: gnani.ttsVoice,
-        model: gnani.ttsModel,
-        language: `${speechLang(lang)}-IN`,
-        speed,
-        audio_config: { sample_rate: 22050, container: "wav" },
-      }),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-    if (!r.ok) {
-      const e = await upstreamError(r);
-      return res.status(502).json({ ...e, fallback: "browser" });
-    }
-    const audio = Buffer.from(await r.arrayBuffer());
-    if (ttsCache.size >= TTS_CACHE_MAX) ttsCache.delete(ttsCache.keys().next().value);
-    ttsCache.set(cacheKey, audio);
+    const audio = await gnani.tts(text, pickLang(req.body?.lang), { slow: Boolean(req.body?.slow) });
     res.set("Content-Type", "audio/wav");
     res.send(audio);
   } catch (err) {
-    res.status(504).json({ error: "Gnani did not respond", detail: err.name, fallback: "browser" });
+    try { sendGnaniError(res, err); } catch (e) { next(e); }
   }
 });
 
@@ -198,6 +139,53 @@ app.post("/api/family", (req, res) => {
   }
 });
 
+// --- WhatsApp simulator (prototype) ---
+// The page at /whatsapp plays the part of WhatsApp: it sends what a webhook would receive and shows the replies.
+// Audio and images go back as data URLs so the page can play and show them.
+const waOut = (messages) => ({
+  messages: messages.map(({ data, mime, ...msg }) => (data ? { ...msg, url: `data:${mime};base64,${data.toString("base64")}` } : msg)),
+});
+const waError = (res, err) => res.status(400).json({ error: err.message });
+
+app.get("/whatsapp", (_req, res) => res.sendFile(path.join(__dirname, "public", "whatsapp.html")));
+app.get("/api/wa/status", (_req, res) => res.json(wa.status));
+
+app.post("/api/wa/message", async (req, res) => {
+  const { from, text, button } = req.body || {};
+  const msg = button ? { type: "button", id: String(button) } : { type: "text", text: String(text ?? "") };
+  try {
+    res.json(waOut(await wa.handle(from, msg)));
+  } catch (err) {
+    waError(res, err);
+  }
+});
+
+app.post("/api/wa/voice", express.raw({ type: ["audio/*", "application/octet-stream"], limit: MAX_AUDIO_BYTES }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.length < 500) return res.status(400).json({ error: "No audio received" });
+  try {
+    res.json(waOut(await wa.handle(req.query.from, { type: "audio", data: req.body })));
+  } catch (err) {
+    waError(res, err);
+  }
+});
+
+app.post("/api/wa/setup", (req, res) => {
+  try {
+    res.json(wa.setup(req.body?.from, req.body || {}));
+  } catch (err) {
+    waError(res, err);
+  }
+});
+
+app.post("/api/wa/reset", (req, res) => {
+  try {
+    wa.reset(req.body?.from);
+    res.json({ ok: true });
+  } catch (err) {
+    waError(res, err);
+  }
+});
+
 // Errors from express.raw (e.g. audio too large) as JSON, not an HTML page.
 app.use((err, _req, res, _next) => {
   const status = err.status || 500;
@@ -206,7 +194,7 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`PaisaSaathi running on http://localhost:${PORT}`);
-  console.log(gnani.apiKey ? "Gnani voice: on" : "Gnani voice: off (browser fallback)");
+  console.log(gnani.enabled ? "Gnani voice: on" : "Gnani voice: off (browser fallback)");
   // Open the TLS connection early so the first user doesn't pay the ~1 s cold start.
-  if (gnani.apiKey) fetch(gnani.baseUrl, { method: "HEAD", signal: AbortSignal.timeout(5000) }).catch(() => {});
+  if (gnani.enabled) fetch(gnani.baseUrl, { method: "HEAD", signal: AbortSignal.timeout(5000) }).catch(() => {});
 });

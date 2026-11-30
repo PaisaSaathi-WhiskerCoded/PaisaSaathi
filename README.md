@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/run-docker%20compose%20up-17140F?style=flat-square&labelColor=E8620F" alt="Run with docker compose up" />
   <img src="https://img.shields.io/badge/API%20keys-not%20needed-0F6B4C?style=flat-square&labelColor=17140F" alt="No API keys needed" />
   <img src="https://img.shields.io/badge/languages-10-D8F26B?style=flat-square&labelColor=17140F" alt="10 languages" />
-  <img src="https://img.shields.io/badge/tests-33%20passing-0F6B4C?style=flat-square&labelColor=17140F" alt="33 tests passing" />
+  <img src="https://img.shields.io/badge/tests-42%20passing-0F6B4C?style=flat-square&labelColor=17140F" alt="42 tests passing" />
   <img src="https://img.shields.io/badge/node-20%2B-5E574B?style=flat-square&labelColor=17140F" alt="Node 20 or newer" />
 </p>
 
@@ -63,11 +63,14 @@ Then open **http://localhost:3000** in **Chrome or Edge**, tap the orange mic an
 ```bash
 npm install
 npm start      # http://localhost:3000
-npm test       # 33 tests, node:test
+npm test       # 42 tests, node:test
 ```
 
 Data is saved in `data/ledger.json` (a Docker volume when running in Docker).
 </details>
+
+> [!NOTE]
+> **WhatsApp (prototype):** open **http://localhost:3000/whatsapp** for a simulator of PaisaSaathi on WhatsApp: voice notes in and out, Haan/Nahi buttons, the UPI QR and scam warnings. No WhatsApp account is used yet. Voice notes need a Gnani key and ffmpeg (included in the Docker image). How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#whatsapp-channel-prototype).
 
 ## 💬 What they say
 
@@ -207,7 +210,7 @@ PaisaSaathi/
 │   ├── voice.js         Gnani or browser voice
 │   ├── recorder.js      16 kHz WAV mic recorder
 │   └── i18n.js          Screen labels for 10 languages
-├── test/                33 tests (node --test)
+├── test/                42 tests (node --test)
 ├── docs/                Product, architecture, features, user test
 ├── Dockerfile
 ├── docker-compose.yml

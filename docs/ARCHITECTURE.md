@@ -72,3 +72,26 @@ Measured latency (29 Nov 2026): speech-to-text ~0.3 s, short spoken reply ~0.65 
 - Speech: Hinglish uses the Hindi speech locale (`hi-IN`).
 - Role names: `roles` is the standalone label; `rolesIn` (only Marathi so far) is the form used inside sentences before ला/चे.
 - An AI reviewer checked the translations against the English source (meaning, आप-style respect, gender-neutral verbs, money words, natural speech, grammar around `{name}`); 79 fixes were applied, each checked to keep its placeholders. Native speakers have not reviewed them yet.
+
+## WhatsApp channel (prototype)
+
+Older people already send WhatsApp voice notes, so the same conversation runs there too. Today it is a **simulator only**: `/whatsapp` plays the part of WhatsApp and no WhatsApp account is used.
+
+```text
+voice note (OGG/Opus) ─► ffmpeg → 16 kHz WAV ─► Gnani speech-to-text ─┐
+typed text / button tap ─────────────────────────────────────────────┼─► same turn brain (scam check, read-back, maths)
+                                                                      │
+replies ◄─ text · Haan/Nahi buttons · UPI QR image · voice note ◄─────┘ (Gnani WAV → ffmpeg → OGG/Opus)
+```
+
+- `src/whatsapp.js`: `handle(from, message)` → the messages to send back. Provider-neutral, so a Meta Cloud API webhook can call it later and map the shapes to Graph API calls.
+- One ledger per phone number (`data/whatsapp/<number>.json`); language per number in `data/whatsapp/users.json`.
+- First message: a language menu (11 options). "language" (or भाषा, மொழி…) opens it again.
+- Read-backs come as reply buttons that send the same words as the web app's buttons (`haan`, `nahi`, `cash`).
+- Old buttons stay tappable in WhatsApp, so each reply is numbered and its buttons carry the number (`haan@4`). A tap on an old question re-sends the current one instead of answering it.
+- Paying a helper: the UPI ID and number come as separate messages (a long-press copies just that value), then the QR. In WhatsApp the person is on the same phone, and a QR opened from the gallery is capped at ₹2,000, so copying the UPI ID is the main path.
+- Scam warnings give the family number and 1930 as tappable numbers.
+- Voice in, voice out: a voice note gets a spoken reply; typed messages get text only. Voice needs a Gnani key and ffmpeg (installed in the Docker image); without them, typed messages still work.
+- `src/gnani.js`: speech calls shared by the web app and WhatsApp. `src/audio.js`: ffmpeg conversions.
+
+**Not built yet:** the real Meta Cloud API webhook (a verified business number, a public HTTPS URL), sending a scam alert to the family member's WhatsApp (needs an approved message template), and the 20-character limit on button titles (some languages' "Cash" label is longer).

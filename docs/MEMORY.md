@@ -35,6 +35,10 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 | Scam detection in other scripts uses combinations (police + amount, parcel + police, trading + profit) | Single words like "police" or "electricity" appear in normal expense talk |
 | Family contact (name, phone) stored in the profile; undo leaves it alone | Undo restores pension fields only |
 | Browser records WAV itself | Gnani doesn't accept WebM (Chrome's default) |
+| WhatsApp channel built as a simulator first (30 Nov), then merged into `main` for Round 2 | No Meta account needed to build and test it; with no keys, typed WhatsApp messages still work and the main screen is unchanged |
+| WhatsApp buttons carry the reply number (`haan@4`) | WhatsApp keeps old buttons tappable; a stale "Haan" must not confirm a newer question |
+| WhatsApp pay: UPI ID first as its own message, then the QR | Same phone, so no second phone to scan with, and a gallery QR is capped at ₹2,000 |
+| ffmpeg converts voice notes (OGG/Opus ↔ WAV) | Gnani takes WAV; WhatsApp only shows a voice-note bubble for OGG/Opus |
 
 ## Measured (29 Nov 2026)
 
@@ -49,7 +53,8 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 - `src/i18n.js`: replies in each language, word lists for other scripts (`NATIVE`), scam message groups
 - `src/ledger.js`: JSON store and all maths (dues, balance, safe-to-spend, undo)
 - `src/turn.js`: the conversation (pending questions, confirm, replies, UPI QR, Gemini fallback)
-- `public/`: browser screen, mic recorder, voice with fallback
+- `src/gnani.js`, `src/audio.js`, `src/whatsapp.js`: speech calls, ffmpeg conversions, the WhatsApp channel (prototype)
+- `public/`: browser screen, mic recorder, voice with fallback; `whatsapp.html` is the WhatsApp simulator (`/whatsapp`)
 - `test/`: `npm test` (node:test, no dependencies)
 
 ## Known limits
@@ -62,3 +67,5 @@ Context for anyone, or any AI tool, working on PaisaSaathi. Read this before cha
 - Translations checked by an AI reviewer, not yet by native speakers. Not covered by that review: `jeevanInfo`, `noUpi`, `needPension`, `help` (all languages) and the Hindi `sc_*` warnings
 - Tamil and other languages join case endings to role names (`பால்காரர்க்கு`), which is understandable but not textbook (`பால்காரருக்கு`); a `rolesIn` form per language would fix it
 - Scam phrases in other scripts are partly from bank awareness pages, partly our own; expect misses
+- Gnani text-to-speech failed on some short Devanagari replies on 30 Nov ("लिख दिया।", "कितना बचा?": error 500 "No audio generated"); longer Devanagari and Roman Hinglish worked. The web app falls back to browser voice; WhatsApp sends text only for those
+- WhatsApp: simulator only; no real webhook, no family alert on scam warnings, button titles over 20 characters not yet shortened
