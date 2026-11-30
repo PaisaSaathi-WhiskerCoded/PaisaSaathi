@@ -12,10 +12,12 @@
 
 <p align="center">
   <a href="https://paisasaathi.onrender.com"><img src="https://img.shields.io/badge/try%20it%20live-paisasaathi.onrender.com-E8620F?style=for-the-badge&labelColor=17140F" alt="Try it live at paisasaathi.onrender.com" /></a>
+  <a href="https://youtu.be/-JMhquI5ypU"><img src="https://img.shields.io/badge/watch%20the%20demo-3%20min%20video-0F6B4C?style=for-the-badge&labelColor=17140F" alt="Watch the 3-minute demo video on YouTube" /></a>
 </p>
 
 <p align="center">
   <a href="https://paisasaathi.onrender.com"><b>Live demo</b></a> ·
+  <a href="https://youtu.be/-JMhquI5ypU"><b>Demo video</b></a> ·
   <a href="#-quick-start"><b>Quick start</b></a> ·
   <a href="#-what-they-say"><b>What they say</b></a> ·
   <a href="#-how-one-turn-works"><b>How it works</b></a> ·
@@ -53,6 +55,10 @@ Nothing is saved until they hear it back and say yes. All the money maths is don
 </table>
 
 ## 🚀 Quick start
+
+### Watch the demo
+
+**https://youtu.be/-JMhquI5ypU** (under 3 minutes)
 
 ### Try it live
 
