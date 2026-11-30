@@ -9,7 +9,18 @@
 
   <!-- left: name and promise -->
   <text x="72" y="104" class="sans" font-size="20" font-weight="700" letter-spacing="3" fill="#E8620F">VOICE-FIRST PENSION COMPANION</text>
-  <text x="68" y="192" class="serif" font-size="88" font-weight="500" fill="#17140F">PaisaSaathi</text>
+  <!-- coin-face logo: the coin is talking -->
+  <g transform="translate(66 118) scale(0.6)">
+    <path d="M30 104 L18 132 L50 114 Z" fill="#E8620F"/>
+    <circle cx="64" cy="66" r="56" fill="#E8620F"/>
+    <circle cx="64" cy="66" r="46" fill="none" stroke="#FBF5EA" stroke-width="3.5" stroke-dasharray="2 7" stroke-linecap="round" opacity="0.9"/>
+    <ellipse cx="46" cy="56" rx="7.5" ry="10" fill="#17140F"/>
+    <ellipse cx="82" cy="56" rx="7.5" ry="10" fill="#17140F"/>
+    <path d="M40 78 Q64 102 88 78" fill="none" stroke="#17140F" stroke-width="9" stroke-linecap="round"/>
+    <path d="M128 48 Q138 66 128 84" fill="none" stroke="#0F6B4C" stroke-width="8" stroke-linecap="round"/>
+    <path d="M142 36 Q158 66 142 96" fill="none" stroke="#0F6B4C" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <text x="172" y="192" class="serif" font-size="88" font-weight="500" fill="#17140F">PaisaSaathi</text>
   <text x="72" y="246" class="sans" font-size="30" fill="#5E574B">Say it. Hear it back. Then it’s saved.</text>
 
   <g class="sans" font-size="21" font-weight="600">
